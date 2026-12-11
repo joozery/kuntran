@@ -21,7 +21,10 @@ export function ProductFormDialog({ open, onOpenChange, product }: Props) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const s = (k: string) => String(f.get(k) ?? "");
-    const input = { name: s("name"), category: s("category"), price: s("price"), description: s("description"), status: s("status") };
+    const input = {
+      name: s("name"), category: s("category"), price: s("price"), description: s("description"), status: s("status"),
+      code: s("code"), shop: s("shop"), costPrice: s("costPrice"), receivedDate: s("receivedDate"), remarks: s("remarks"),
+    };
     setSaving(true);
     const res = editing ? await updateProduct(product.id, input) : await createProduct(input);
     setSaving(false);
@@ -47,6 +50,11 @@ export function ProductFormDialog({ open, onOpenChange, product }: Props) {
             </select>
           </Field>
           <div className="hidden sm:block" />
+          <Field label="รหัสสินค้า"><Input name="code" defaultValue={product?.code ?? ""} maxLength={50} /></Field>
+          <Field label="ร้านค้า (ที่รับมา)"><Input name="shop" defaultValue={product?.shop ?? ""} maxLength={100} /></Field>
+          <Field label="ราคาต้นทุน (บาท)"><Input name="costPrice" type="number" min={0} step="0.01" inputMode="decimal" defaultValue={product?.costPrice ?? ""} /></Field>
+          <Field label="วันที่รับ"><Input name="receivedDate" type="date" defaultValue={product?.receivedDate ?? ""} /></Field>
+          <Field label="หมายเหตุ" className="sm:col-span-2"><Input name="remarks" defaultValue={product?.remarks ?? ""} maxLength={500} /></Field>
           <Field label="รายละเอียด" className="sm:col-span-2">
             <textarea name="description" defaultValue={product?.description ?? ""} maxLength={1000} rows={3} className={`${inputClass} h-auto py-2`} />
           </Field>

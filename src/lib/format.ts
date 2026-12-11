@@ -9,3 +9,12 @@ export function bahtCompact(n: number) {
 }
 
 export const deltaText = (d: number | null) => (d === null ? "—" : `${d > 0 ? "+" : ""}${d}%`);
+
+/** "YYYY-MM-DD" → "17/07/2568" (วัน/เดือน/ปี พ.ศ.) */
+export function thDate(iso: string | null | undefined) {
+  const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${Number(m[1]) + 543}` : "-";
+}
+
+/** Date (เก็บเป็นเที่ยงคืนเวลาไทย) → "YYYY-MM-DD" ตามเวลาไทย */
+export const bangkokISO = (d: Date | null | undefined) => (d ? new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 10) : null);

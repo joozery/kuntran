@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { getDb } from "./mongodb";
 import { requirePageUser } from "./auth";
 import type { ContractStatus } from "./contracts";
+import { bangkokISO } from "./format";
 
 export const PRODUCT_PAGE_SIZE = 20;
 export type ProductStatus = "active" | "inactive";
@@ -12,11 +13,19 @@ export type ProductFilter = "all" | "available" | "sold";
 export type ProductDoc = {
   _id: ObjectId; legacyId: number; name: string; nameKey: string; description: string | null; price: number | null;
   category: string | null; status: ProductStatus; createdAt: Date; updatedAt: Date; deletedAt?: Date | null;
+  // สมุดสต็อก
+  productCode?: string | null; shopName?: string | null; costPrice?: number | null; receivedDate?: Date | null; remarks?: string | null;
 };
 
 export type ProductRow = {
   id: number; name: string; category: string | null; price: number; status: ProductStatus; description: string | null; contractCount: number;
+  // สมุดสต็อก: รับ 1 ทุกชิ้น / ขาย 1 เมื่อมีสัญญาผูกอยู่ (sold = contractCount > 0)
+  code: string | null; shop: string | null; costPrice: number | null; receivedDate: string | null; remarks: string | null;
+  contractNumber: string | null; soldDate: string | null;
 };
+
+/** ยอดรวมของสมุดสต็อก (ตามเงื่อนไขค้นหา/แท็บ ทั้งหมด ไม่ใช่แค่หน้าปัจจุบัน) */
+export type StockTotals = { received: number; sold: number; remaining: number; costTotal: number; costSold: number; costRemaining: number };
 
 export const normName = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -41,26 +50,43 @@ export async function listProducts(opts: { q: string; filter: ProductFilter; pag
   const filter: Filter<ProductDoc> =
     opts.filter === "sold" ? { ...b, _id: { $in: soldIds } } : opts.filter === "available" ? { ...b, _id: { $nin: soldIds } } : b;
 
-  const [docs, total, nSold, nAll] = await Promise.all([
+  const sumCost = async (f: Filter<ProductDoc>) =>
+    (await products.aggregate<{ s: number }>([{ $match: f }, { $group: { _id: null, s: { $sum: { $ifNull: ["$costPrice", 0] } } } }]).toArray())[0]?.s ?? 0;
+
+  const [docs, total, nSold, nAll, nSoldInFilter, costTotal, costSold] = await Promise.all([
     products.find(filter).sort({ legacyId: -1 }).skip((opts.page - 1) * PRODUCT_PAGE_SIZE).limit(PRODUCT_PAGE_SIZE).toArray(),
     products.countDocuments(filter),
     products.countDocuments({ ...b, _id: { $in: soldIds } }),
     products.countDocuments(b),
+    products.countDocuments({ $and: [filter, { _id: { $in: soldIds } }] }),
+    sumCost(filter),
+    sumCost({ $and: [filter, { _id: { $in: soldIds } }] }),
   ]);
 
-  const counts = new Map<string, number>();
+  // สัญญาที่ผูกกับสินค้า: นับจำนวน + เอาสัญญาล่าสุดมาแสดง (เลขที่สัญญา / วันที่ขาย)
+  const counts = new Map<string, { n: number; no: string | null; date: Date | null }>();
   if (docs.length) {
     const agg = await contracts
-      .aggregate<{ _id: ObjectId; n: number }>([{ $match: { productId: { $in: docs.map((d) => d._id) }, deletedAt: null } }, { $group: { _id: "$productId", n: { $sum: 1 } } }])
+      .aggregate<{ _id: ObjectId; n: number; no: string | null; date: Date | null }>([
+        { $match: { productId: { $in: docs.map((d) => d._id) }, deletedAt: null } },
+        { $sort: { contractDate: -1 } },
+        { $group: { _id: "$productId", n: { $sum: 1 }, no: { $first: "$contractNumber" }, date: { $first: "$contractDate" } } },
+      ])
       .toArray();
-    for (const a of agg) counts.set(String(a._id), a.n);
+    for (const a of agg) counts.set(String(a._id), a);
   }
 
   const rows: ProductRow[] = docs.map((d) => ({
     id: d.legacyId, name: d.name, category: d.category, price: d.price ?? 0, status: d.status ?? "active", description: d.description,
-    contractCount: counts.get(String(d._id)) ?? 0,
+    contractCount: counts.get(String(d._id))?.n ?? 0,
+    code: d.productCode ?? null, shop: d.shopName ?? null, costPrice: d.costPrice ?? null, receivedDate: bangkokISO(d.receivedDate), remarks: d.remarks ?? null,
+    contractNumber: counts.get(String(d._id))?.no ?? null, soldDate: bangkokISO(counts.get(String(d._id))?.date),
   }));
-  return { rows, total, pages: Math.max(1, Math.ceil(total / PRODUCT_PAGE_SIZE)), tabs: { all: nAll, sold: nSold, available: nAll - nSold } };
+  const stock: StockTotals = {
+    received: total, sold: nSoldInFilter, remaining: total - nSoldInFilter,
+    costTotal, costSold, costRemaining: costTotal - costSold,
+  };
+  return { rows, stock, total, pages: Math.max(1, Math.ceil(total / PRODUCT_PAGE_SIZE)), tabs: { all: nAll, sold: nSold, available: nAll - nSold } };
 }
 
 export async function getProduct(legacyId: number) {

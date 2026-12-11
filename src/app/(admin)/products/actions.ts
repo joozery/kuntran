@@ -4,10 +4,13 @@ import { revalidatePath } from "next/cache";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { MANAGERS, requireUser } from "@/lib/auth";
-import { nextIds } from "@/lib/ledger";
+import { bangkokDate, daysInMonth, nextIds } from "@/lib/ledger";
 import { normName, type ProductDoc, type ProductStatus } from "@/lib/products";
 
-export type ProductInput = { name: string; category: string; price: string; description: string; status: string };
+export type ProductInput = {
+  name: string; category: string; price: string; description: string; status: string;
+  code?: string; shop?: string; costPrice?: string; receivedDate?: string; remarks?: string;
+};
 type Result = { ok: true } | { ok: false; error: string };
 const fail = (e: unknown): Result => ({ ok: false, error: e instanceof Error ? e.message : "เกิดข้อผิดพลาด" });
 
@@ -17,9 +20,23 @@ function validate(d: ProductInput) {
   const price = Number(String(d.price).replace(/,/g, ""));
   if (!Number.isFinite(price) || price < 0 || price >= 1e9) throw new Error("ราคาไม่ถูกต้อง");
   if (d.status !== "active" && d.status !== "inactive") throw new Error("สถานะไม่ถูกต้อง");
+  const costRaw = String(d.costPrice ?? "").replace(/,/g, "").trim();
+  const cost = costRaw === "" ? null : Number(costRaw);
+  if (cost !== null && (!Number.isFinite(cost) || cost < 0 || cost >= 1e9)) throw new Error("ราคาต้นทุนไม่ถูกต้อง");
+  const rd = String(d.receivedDate ?? "").trim();
+  let receivedDate: Date | null = null;
+  if (rd) {
+    const m = rd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const [y, mo, day] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+    // ตรวจตามปฏิทินจริง (Date ปัดวันล้น เช่น 2026-13-45 ให้เป็นวันอื่นเอง จึงเช็กเดือน/วันก่อน)
+    if (!m || mo < 1 || mo > 12 || day < 1 || day > daysInMonth(y, mo - 1) || y < 1990 || y > 2100) throw new Error("วันที่รับไม่ถูกต้อง");
+    receivedDate = bangkokDate(y, mo - 1, day);
+  }
   return {
     name, nameKey: normName(name), price: Math.round(price * 100) / 100, category: d.category.trim().slice(0, 100) || null,
     description: d.description.trim().slice(0, 1000) || null, status: d.status as ProductStatus,
+    productCode: (d.code ?? "").trim().slice(0, 50) || null, shopName: (d.shop ?? "").trim().slice(0, 100) || null,
+    costPrice: cost === null ? null : Math.round(cost * 100) / 100, receivedDate, remarks: (d.remarks ?? "").trim().slice(0, 500) || null,
   };
 }
 
@@ -27,6 +44,7 @@ export async function createProduct(input: ProductInput): Promise<Result> {
   try {
     await requireUser();
     const v = validate(input);
+    if (!v.receivedDate) { const n = new Date(Date.now() + 7 * 3600_000); v.receivedDate = bangkokDate(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()); } // รับเข้าวันนี้ถ้าไม่ระบุ
     const db = await getDb();
     const [legacyId] = await nextIds(db, "products");
     const branch = await db.collection("branches").findOne({}, { projection: { _id: 1 } });
