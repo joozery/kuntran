@@ -1,0 +1,130 @@
+import type { Filter } from "mongodb";
+import { connection } from "next/server";
+import { requirePageUser } from "./auth";
+import { getDb } from "./mongodb";
+
+export type ContractStatus = "active" | "completed" | "closed";
+export const PAGE_SIZE = 20;
+export const STATUS_LABEL: Record<ContractStatus, string> = { active: "กำลังผ่อน", completed: "ผ่อนครบ", closed: "ปิดสัญญา" };
+
+type Staff = { legacyId: number; name: string | null } | null;
+
+export type ContractDoc = {
+  legacyId: number;
+  productId?: import("mongodb").ObjectId | null;
+  contractNumber: string;
+  contractDate: Date | null;
+  status: ContractStatus;
+  line: string | null;
+  notes: string | null;
+  customer: { fullName: string | null; phone: string | null; nickname: string | null };
+  guarantor: { fullName: string | null; phone: string | null } | null;
+  product: { name: string | null; category: string | null; model: string | null; serialNumber: string | null };
+  plan: {
+    total: number | null; downPayment: number | null; remaining: number | null; installmentAmount: number | null; periods: number | null;
+    startDate: Date | null; endDate: Date | null;
+  };
+  staff: { salesperson: Staff; inspector: Staff; collector: Staff };
+  ledger?: { paidTotal: number; paidCount: number; pendingCount: number; installmentCount: number; balanceCalc: number; lastPaidAt: Date | null; nextDueAt: Date | null };
+  dataIssues: string[];
+  deletedAt?: Date | null;
+};
+
+export type ContractRow = {
+  id: number;
+  contractNumber: string;
+  contractDate: string | null;
+  status: ContractStatus;
+  customerName: string;
+  phone: string | null;
+  productName: string;
+  total: number;
+  remaining: number;
+  installmentAmount: number;
+  periods: number;
+  line: string | null;
+  paidCount: number;
+  installmentCount: number;
+  salesperson: string | null;
+  inspector: string | null;
+  hasIssues: boolean;
+};
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** ซ่อนสัญญาที่ถูกลบ (soft delete) */
+const notDeleted: Filter<ContractDoc> = { deletedAt: null };
+
+/** ค้นหาแบบ "ขึ้นต้นด้วย" เพื่อให้ใช้ index ได้ (เลขสัญญา / ชื่อลูกค้า / เบอร์โทร) */
+function searchFilter(q: string): Filter<ContractDoc> {
+  if (!q) return notDeleted;
+  const re = new RegExp("^" + escapeRe(q));
+  return {
+    ...notDeleted,
+    $or: [
+      { contractNumber: new RegExp("^" + escapeRe(q.toUpperCase())) },
+      { "customer.fullName": re },
+      { "customer.phone": re },
+    ],
+  };
+}
+
+export async function listContracts(opts: { q: string; status?: ContractStatus; page: number }) {
+  await connection(); // อ่าน DB ตอน request เท่านั้น (ไม่ให้ prerender เรียก new Date() ของ driver)
+  await requirePageUser();
+  const db = await getDb();
+  const col = db.collection<ContractDoc>("contracts");
+  const base = searchFilter(opts.q);
+  const filter: Filter<ContractDoc> = opts.status ? { ...base, status: opts.status } : base;
+
+  const [docs, total, byStatus] = await Promise.all([
+    col
+      .find(filter, {
+        projection: { customer: 1, "product.name": 1, plan: 1, contractNumber: 1, contractDate: 1, status: 1, legacyId: 1, dataIssues: 1, line: 1, staff: 1, "ledger.paidCount": 1, "ledger.installmentCount": 1 },
+      })
+      .sort({ contractDate: -1, _id: -1 })
+      .skip((opts.page - 1) * PAGE_SIZE)
+      .limit(PAGE_SIZE)
+      .toArray(),
+    col.countDocuments(filter),
+    col.aggregate<{ _id: ContractStatus; n: number }>([{ $match: base }, { $group: { _id: "$status", n: { $sum: 1 } } }]).toArray(),
+  ]);
+
+  const rows: ContractRow[] = docs.map((d) => ({
+    id: d.legacyId,
+    contractNumber: d.contractNumber,
+    contractDate: d.contractDate ? d.contractDate.toISOString() : null,
+    status: d.status,
+    customerName: d.customer?.fullName ?? "-",
+    phone: d.customer?.phone ?? null,
+    productName: d.product?.name ?? "-",
+    total: d.plan?.total ?? 0,
+    remaining: d.plan?.remaining ?? 0,
+    installmentAmount: d.plan?.installmentAmount ?? 0,
+    periods: d.plan?.periods ?? 0,
+    line: d.line ?? null,
+    paidCount: d.ledger?.paidCount ?? 0,
+    installmentCount: d.ledger?.installmentCount ?? 0,
+    salesperson: d.staff?.salesperson?.name ?? null,
+    inspector: d.staff?.inspector?.name ?? null,
+    hasIssues: (d.dataIssues?.length ?? 0) > 0,
+  }));
+
+  const counts = { active: 0, completed: 0, closed: 0 } as Record<ContractStatus, number>;
+  for (const s of byStatus) counts[s._id] = s.n;
+  return { rows, total, counts, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+}
+
+export async function getContract(id: number) {
+  await connection();
+  await requirePageUser();
+  const db = await getDb();
+  const doc = await db.collection<ContractDoc>("contracts").findOne({ legacyId: id, ...notDeleted }, { projection: { _id: 0 } });
+  if (!doc) return null;
+  const payments = await db
+    .collection<{ legacyId: number; seq: number; amount: number; status: "paid" | "pending"; dueDate: Date | null; paidAt: Date | null; receiptNumber: string | null }>("payments")
+    .find({ contractNumber: doc.contractNumber }, { projection: { _id: 0, legacyId: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, receiptNumber: 1 } })
+    .sort({ seq: 1 })
+    .toArray();
+  return { doc, payments };
+}

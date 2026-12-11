@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-canvas: #f1f3ee;
+  --color-ink: #0d2b1c;
+  --color-brand: #84e05c;
+  --color-brand-soft: #e6f7da;
+  --color-muted: #6b7a70;
+  --color-line: #e6e9e3;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans-thai), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ซ่อน scrollbar ทั้งเว็บ แต่ยังเลื่อนได้ตามปกติ */
+html,
+body,
+* {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* animation ของ modal (ใช้ property scale/opacity เพื่อไม่ชนกับ translate ที่จัดกึ่งกลาง) */
+@keyframes modal-in {
+  from { opacity: 0; scale: 0.95; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ความรู้สึกแบบแอปบนมือถือ */
+html {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+button,
+a {
+  touch-action: manipulation;
+}
+@keyframes sheet-in {
+  from { translate: 0 100%; }
+  to { translate: 0 0; }
+}

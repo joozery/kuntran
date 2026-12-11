@@ -1,0 +1,238 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { ObjectId } from "mongodb";
+import { getDb } from "@/lib/mongodb";
+import { MANAGERS, requireUser } from "@/lib/auth";
+import { bangkokDate, daysInMonth, nextIds, recomputeLedger } from "@/lib/ledger";
+import type { ContractDoc, ContractStatus } from "@/lib/contracts";
+
+// Server Action ถูกเรียกผ่าน POST ตรงๆ ได้ ไม่ได้ผ่านแค่ปุ่มใน UI — จึงตรวจสิทธิ์ในทุก action
+//   ทุกบทบาท: สร้าง/แก้ไข/บันทึกชำระ    ผู้ดูแลระบบ+ผู้จัดการสาขา: ลบสัญญา
+
+const STATUSES: ContractStatus[] = ["active", "completed", "closed"];
+const text = (v: FormDataEntryValue | null, max = 200) => {
+  const s = typeof v === "string" ? v.trim().slice(0, max) : "";
+  return s === "" ? null : s;
+};
+const money = (v: FormDataEntryValue | null) => {
+  const n = Number(typeof v === "string" ? v.replace(/,/g, "") : NaN);
+  return Number.isFinite(n) && n >= 0 && n < 1e9 ? Math.round(n * 100) / 100 : null;
+};
+
+export async function updateContract(legacyId: number, formData: FormData) {
+  await requireUser();
+  const status = text(formData.get("status")) as ContractStatus | null;
+  if (!status || !STATUSES.includes(status)) throw new Error("สถานะไม่ถูกต้อง");
+  const installmentAmount = money(formData.get("installmentAmount"));
+  const periods = Number(formData.get("periods"));
+  if (installmentAmount === null || !Number.isInteger(periods) || periods < 1 || periods > 120) throw new Error("ยอดผ่อน/จำนวนงวดไม่ถูกต้อง");
+
+  const db = await getDb();
+  const salesperson = text(formData.get("salesperson"), 100);
+  const inspector = text(formData.get("inspector"), 100);
+  const cur = await db.collection("contracts").findOne({ legacyId, deletedAt: null }, { projection: { staff: 1 } });
+  if (!cur) throw new Error("ไม่พบสัญญา");
+
+  // ชื่อพนักงานเก็บแบบ snapshot ในสัญญา (ยังไม่มีตารางพนักงานกลาง) — คง legacyId เดิมไว้
+  const staff = (name: string | null, prev: { legacyId: number | null } | null) => (name ? { legacyId: prev?.legacyId ?? null, name } : null);
+
+  // เปลี่ยน/ผูกสินค้าจากสต็อก (ว่าง = ไม่เปลี่ยน) — ใช้แก้สัญญาเก่าที่ผูกสินค้าผิดได้
+  const pid = text(formData.get("product_id"), 20);
+  const productSet: Record<string, unknown> = {};
+  if (pid) {
+    const stock = await db.collection("products").findOne({ legacyId: Number(pid), deletedAt: null }, { projection: { _id: 1, legacyId: 1 } });
+    if (!stock) throw new Error("ไม่พบสินค้านี้ในสต็อก");
+    if (await db.collection("contracts").findOne({ productId: stock._id, status: "active", deletedAt: null, legacyId: { $ne: legacyId } }, { projection: { _id: 1 } })) {
+      throw new Error("สินค้านี้มีสัญญาอื่นที่กำลังผ่อนอยู่แล้ว");
+    }
+    productSet.productId = stock._id;
+    productSet["product.legacyProductId"] = stock.legacyId;
+  }
+
+  await db.collection("contracts").updateOne(
+    { legacyId, deletedAt: null },
+    {
+      $set: {
+        ...productSet,
+        status,
+        line: text(formData.get("line"), 100),
+        notes: text(formData.get("notes"), 1000),
+        "plan.installmentAmount": installmentAmount,
+        "plan.periods": periods,
+        "staff.salesperson": staff(salesperson, cur.staff?.salesperson ?? null),
+        "staff.inspector": staff(inspector, cur.staff?.inspector ?? null),
+        updatedAt: new Date(),
+      },
+    },
+  );
+  if (pid) {
+    // ผูกสินค้าแล้ว — เอาป้าย "ผูกสินค้าไม่ได้" ออก
+    await db.collection<ContractDoc>("contracts").updateOne({ legacyId }, { $pull: { dataIssues: "product_unlinked" } });
+  }
+  revalidatePath("/contracts");
+  redirect(`/contracts/${legacyId}`);
+}
+
+/** ลบแบบ soft delete: ซ่อนจากระบบแต่ข้อมูล (และรายการชำระ) ยังอยู่ กู้คืนได้ */
+export async function deleteContract(legacyId: number) {
+  await requireUser(MANAGERS);
+  const db = await getDb();
+  const r = await db.collection("contracts").updateOne({ legacyId, deletedAt: null }, { $set: { deletedAt: new Date() } });
+  if (!r.matchedCount) throw new Error("ไม่พบสัญญา");
+  revalidatePath("/contracts");
+}
+
+/* ---------- สร้างสัญญาใหม่ / บันทึกการชำระ ---------- */
+
+type PersonInput = { title: string | null; name: string; nickname: string | null; age: number | null; idCard: string | null; phones: string[]; address: { line: string | null; moo: string | null; road: string | null; subdistrict: string | null; district: string | null; province: string | null } };
+
+function person(fd: FormData, prefix: "customer" | "guarantor"): PersonInput | null {
+  const name = text(fd.get(`${prefix}_name`), 150);
+  if (!name) return null;
+  const idCard = text(fd.get(`${prefix}_id_card`), 13);
+  if (idCard && !/^\d{13}$/.test(idCard)) throw new Error(`เลขบัตรประชาชน${prefix === "customer" ? "ลูกค้า" : "ผู้ค้ำ"}ต้องเป็นตัวเลข 13 หลัก`);
+  const age = Number(fd.get(`${prefix}_age`));
+  return {
+    title: text(fd.get(`${prefix}_title`), 20), name, nickname: text(fd.get(`${prefix}_nickname`), 50),
+    age: Number.isInteger(age) && age > 0 && age < 120 ? age : null, idCard,
+    phones: [1, 2, 3].map((i) => text(fd.get(`${prefix}_phone${i}`), 30)).filter((v): v is string => !!v),
+    address: {
+      line: text(fd.get(`${prefix}_house_no`), 100), moo: text(fd.get(`${prefix}_moo`), 20), road: text(fd.get(`${prefix}_road`), 100),
+      subdistrict: text(fd.get(`${prefix}_subdistrict`), 100), district: text(fd.get(`${prefix}_district`), 100), province: text(fd.get(`${prefix}_province`), 100),
+    },
+  };
+}
+
+/** หาลูกค้าเดิมจากเลขบัตร ถ้าไม่เจอจึงสร้างใหม่ */
+async function upsertCustomer(db: Awaited<ReturnType<typeof getDb>>, p: PersonInput, branchId: unknown) {
+  const customers = db.collection("customers");
+  if (p.idCard) {
+    const found = await customers.findOne({ idCard: p.idCard }, { projection: { _id: 1, legacyId: 1, fullName: 1, phones: 1, nickname: 1 } });
+    if (found) return found;
+  }
+  const [legacyId] = await nextIds(db, "customers");
+  const now = new Date();
+  const doc = {
+    _id: new ObjectId(), legacyId, code: null, title: p.title, name: p.name, surname: null, fullName: p.name,
+    nickname: p.nickname, age: p.age, idCard: p.idCard, phones: p.phones, email: null, address: p.address, status: "active", branchId, checkerLegacyId: null, createdAt: now, updatedAt: now,
+  };
+  await customers.insertOne(doc);
+  return doc;
+}
+
+export async function createContract(formData: FormData): Promise<{ ok: true; id: number; contractNumber: string } | { ok: false; error: string }> {
+  try {
+    await requireUser();
+    const cust = person(formData, "customer");
+    if (!cust) throw new Error("กรุณากรอกชื่อลูกค้า");
+    const guar = person(formData, "guarantor");
+
+    const price = money(formData.get("price"));
+    const down = money(formData.get("down_payment")) ?? 0;
+    const installmentAmount = money(formData.get("monthly_payment"));
+    const periods = Number(formData.get("installments"));
+    if (price === null || installmentAmount === null || installmentAmount <= 0) throw new Error("กรุณากรอกราคาขายและยอดผ่อน/เดือนให้ถูกต้อง");
+    if (!Number.isInteger(periods) || periods < 1 || periods > 120) throw new Error("จำนวนงวดต้องอยู่ระหว่าง 1–120");
+
+    // วันที่ทำสัญญา (เวลาไทย) และวันที่เก็บเงินทุกเดือน
+    const ds = text(formData.get("date"), 10);
+    const m = ds?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const now = new Date();
+    const bkk = new Date(now.getTime() + 7 * 3600_000);
+    const [cy, cm, cd] = m ? [Number(m[1]), Number(m[2]) - 1, Number(m[3])] : [bkk.getUTCFullYear(), bkk.getUTCMonth(), bkk.getUTCDate()];
+    const collectDayRaw = Number(formData.get("collect_day"));
+    const collectDay = Number.isInteger(collectDayRaw) && collectDayRaw >= 1 && collectDayRaw <= 31 ? collectDayRaw : cd;
+    const contractDate = bangkokDate(cy, cm, cd);
+
+    const db = await getDb();
+    const contracts = db.collection("contracts");
+
+    // สินค้าต้องมาจากสต็อก และยังไม่มีสัญญา "กำลังผ่อน" ผูกอยู่ (1 สินค้า = 1 ชิ้น)
+    const productLegacyId = Number(formData.get("product_id"));
+    if (!Number.isInteger(productLegacyId)) throw new Error("กรุณาเลือกสินค้าจากสต็อก");
+    const stock = await db.collection("products").findOne({ legacyId: productLegacyId, deletedAt: null, status: { $ne: "inactive" } });
+    if (!stock) throw new Error("ไม่พบสินค้านี้ในสต็อก หรือถูกปิดขายแล้ว");
+    if (await contracts.findOne({ productId: stock._id, status: "active", deletedAt: null }, { projection: { _id: 1 } })) throw new Error("สินค้านี้มีสัญญาที่กำลังผ่อนอยู่แล้ว ขายซ้ำไม่ได้");
+
+    let contractNumber = text(formData.get("contract_no"), 30)?.toUpperCase() ?? null;
+    if (contractNumber) {
+      if (await contracts.findOne({ contractNumber }, { projection: { _id: 1 } })) throw new Error(`เลขสัญญา ${contractNumber} มีอยู่แล้ว`);
+    }
+
+    const [legacyId] = await nextIds(db, "contracts");
+    if (!contractNumber) {
+      // ต่อจากเลข F สูงสุดที่มี
+      const top = await contracts.find({ contractNumber: /^F\d+$/ }, { projection: { contractNumber: 1 } }).toArray();
+      const max = top.reduce((a, d) => Math.max(a, Number(String(d.contractNumber).slice(1))), 0);
+      contractNumber = `F${max + 1}`;
+    }
+
+    const branch = await db.collection("branches").findOne({}, { projection: { _id: 1 } });
+    const customer = await upsertCustomer(db, cust, branch?._id ?? null);
+    const guarantor = guar ? await upsertCustomer(db, guar, branch?._id ?? null) : null;
+
+    const total = Math.round((down + installmentAmount * periods) * 100) / 100; // ยอดรวม = ดาวน์ + ผ่อน × งวด (ตามที่ระบบเดิมใช้)
+    const sales = text(formData.get("sales_staff"), 100), checker = text(formData.get("checker"), 100);
+    const _id = new ObjectId();
+    const contract = {
+      _id, legacyId, contractNumber, contractDate, status: "active", branchId: branch?._id ?? null, line: text(formData.get("collector_line"), 100),
+      customerId: customer._id, customer: { fullName: customer.fullName ?? cust.name, phone: cust.phones[0] ?? null, nickname: cust.nickname },
+      guarantorId: guarantor?._id ?? null, guarantor: guarantor ? { fullName: guarantor.fullName ?? guar!.name, phone: guar!.phones[0] ?? null, nickname: guar!.nickname } : null,
+      productId: stock._id,
+      product: { name: stock.name as string, category: (stock.category as string | null) ?? null, model: text(formData.get("model"), 100), serialNumber: text(formData.get("serial_no"), 100), description: null, legacyProductId: stock.legacyId as number, price },
+      plan: { total, downPayment: down, installmentAmount, periods, remaining: Math.round((total - down) * 100) / 100, startDate: contractDate, endDate: null as Date | null, collectionDate: null, dueDate: null, collectDay },
+      staff: { salesperson: sales ? { legacyId: null, name: sales } : null, inspector: checker ? { legacyId: null, name: checker } : null, collector: null },
+      notes: null, dataIssues: [] as string[], createdAt: now, updatedAt: now, deletedAt: null,
+    };
+
+    // ตารางงวด: งวดที่ 1 = เดือนถัดจากวันทำสัญญา ตามวันเก็บเงิน (ปรับเป็นวันสุดท้ายของเดือนถ้าเดือนนั้นไม่มีวันนั้น)
+    const ids = await nextIds(db, "payments", periods);
+    const schedule = Array.from({ length: periods }, (_, i) => {
+      const t = cm + 1 + i, y = cy + Math.floor(t / 12), mo = ((t % 12) + 12) % 12;
+      return {
+        _id: new ObjectId(), legacyId: ids[i], contractId: _id, contractNumber, seq: i + 1, amount: installmentAmount, status: "pending",
+        dueDate: bangkokDate(y, mo, Math.min(collectDay, daysInMonth(y, mo))), paidAt: null, notes: `งวดที่ ${i + 1}`, receiptNumber: null, checker: null, dataIssues: [] as string[], createdAt: now,
+      };
+    });
+    contract.plan.endDate = schedule[schedule.length - 1].dueDate;
+
+    await contracts.insertOne(contract);
+    try {
+      await db.collection("payments").insertMany(schedule);
+      await recomputeLedger(db, legacyId);
+    } catch (e) {
+      await db.collection("payments").deleteMany({ contractId: _id });
+      await contracts.deleteOne({ _id });
+      throw e;
+    }
+    revalidatePath("/contracts");
+    return { ok: true, id: legacyId, contractNumber };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "สร้างสัญญาไม่สำเร็จ" };
+  }
+}
+
+/** บันทึกรับชำระ 1 งวด: ตัดงวดที่ค้างเก่าสุดก่อน (เดือนที่ไม่จ่ายจะไม่ถูกข้ามหรือเลื่อนวัน) */
+export async function recordPayment(contractLegacyId: number, formData?: FormData): Promise<{ ok: true; remaining: number } | { ok: false; error: string }> {
+  try {
+    await requireUser();
+    const db = await getDb();
+    const c = await db.collection("contracts").findOne({ legacyId: contractLegacyId, deletedAt: null }, { projection: { _id: 1 } });
+    if (!c) throw new Error("ไม่พบสัญญา");
+    const receipt = formData ? text(formData.get("receiptNumber"), 50) : null;
+    const next = await db.collection("payments").findOneAndUpdate(
+      { contractId: c._id, status: "pending" },
+      { $set: { status: "paid", paidAt: new Date(), ...(receipt ? { receiptNumber: receipt } : {}) } },
+      { sort: { seq: 1 }, returnDocument: "after" },
+    );
+    if (!next) throw new Error("ไม่มีงวดที่ค้างชำระแล้ว");
+    const { remaining } = await recomputeLedger(db, contractLegacyId);
+    revalidatePath("/contracts");
+    revalidatePath(`/contracts/${contractLegacyId}`);
+    return { ok: true, remaining };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "บันทึกการชำระไม่สำเร็จ" };
+  }
+}
