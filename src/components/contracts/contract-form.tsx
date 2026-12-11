@@ -8,13 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { ProductPicker } from "@/components/products/product-picker";
-import { checkers, collectorLines, salesStaff } from "@/data/contract-options";
 import { FormSection } from "./form-section";
 import { PersonFields } from "./person-fields";
 import { SearchField } from "./search-field";
 import { createContract } from "@/app/(admin)/contracts/actions";
+import type { StaffOptions } from "@/lib/staff";
 
-export function ContractForm() {
+export function ContractForm({ staff }: { staff: StaffOptions }) {
   const dateRef = React.useRef<HTMLInputElement>(null);
   const priceRef = React.useRef<HTMLInputElement>(null);
   const modal = useModal();
@@ -99,13 +99,13 @@ export function ContractForm() {
 
       <FormSection title="พนักงาน">
         <Field label="พนักงานขาย" required>
-          <Select name="sales_staff" options={salesStaff} required />
+          <Select name="sales_staff" options={staff.sales} required />
         </Field>
         <Field label="ผู้ตรวจสอบ" required>
-          <Select name="checker" options={checkers} required />
+          <Select name="checker" options={staff.checkers} required />
         </Field>
         <Field label="สาย (พนักงานเก็บเงิน)">
-          <Select name="collector_line" options={collectorLines} />
+          <Select name="collector" options={staff.collectors} />
         </Field>
       </FormSection>
 

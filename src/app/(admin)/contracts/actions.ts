@@ -7,6 +7,7 @@ import { getDb } from "@/lib/mongodb";
 import { MANAGERS, requireUser } from "@/lib/auth";
 import { bangkokDate, daysInMonth, nextIds, recomputeLedger } from "@/lib/ledger";
 import type { ContractDoc, ContractStatus } from "@/lib/contracts";
+import { resolveStaff } from "@/lib/staff-resolve";
 
 // Server Action ถูกเรียกผ่าน POST ตรงๆ ได้ ไม่ได้ผ่านแค่ปุ่มใน UI — จึงตรวจสิทธิ์ในทุก action
 //   ทุกบทบาท: สร้าง/แก้ไข/บันทึกชำระ    ผู้ดูแลระบบ+ผู้จัดการสาขา: ลบสัญญา
@@ -30,13 +31,12 @@ export async function updateContract(legacyId: number, formData: FormData) {
   if (installmentAmount === null || !Number.isInteger(periods) || periods < 1 || periods > 120) throw new Error("ยอดผ่อน/จำนวนงวดไม่ถูกต้อง");
 
   const db = await getDb();
-  const salesperson = text(formData.get("salesperson"), 100);
-  const inspector = text(formData.get("inspector"), 100);
+  // ค่าว่าง = ไม่เปลี่ยน (ฟอร์มแสดงชื่อเดิมเป็น placeholder)
+  const salesperson = await resolveStaff(db, "sales", formData.get("salesperson"));
+  const inspector = await resolveStaff(db, "checker", formData.get("inspector"));
+  const collector = await resolveStaff(db, "collector", formData.get("collector"));
   const cur = await db.collection("contracts").findOne({ legacyId, deletedAt: null }, { projection: { staff: 1 } });
   if (!cur) throw new Error("ไม่พบสัญญา");
-
-  // ชื่อพนักงานเก็บแบบ snapshot ในสัญญา (ยังไม่มีตารางพนักงานกลาง) — คง legacyId เดิมไว้
-  const staff = (name: string | null, prev: { legacyId: number | null } | null) => (name ? { legacyId: prev?.legacyId ?? null, name } : null);
 
   // เปลี่ยน/ผูกสินค้าจากสต็อก (ว่าง = ไม่เปลี่ยน) — ใช้แก้สัญญาเก่าที่ผูกสินค้าผิดได้
   const pid = text(formData.get("product_id"), 20);
@@ -57,12 +57,12 @@ export async function updateContract(legacyId: number, formData: FormData) {
       $set: {
         ...productSet,
         status,
-        line: text(formData.get("line"), 100),
+        ...(collector ? { line: collector.name, "staff.collector": collector } : {}),
         notes: text(formData.get("notes"), 1000),
         "plan.installmentAmount": installmentAmount,
         "plan.periods": periods,
-        "staff.salesperson": staff(salesperson, cur.staff?.salesperson ?? null),
-        "staff.inspector": staff(inspector, cur.staff?.inspector ?? null),
+        ...(salesperson ? { "staff.salesperson": salesperson } : {}),
+        ...(inspector ? { "staff.inspector": inspector } : {}),
         updatedAt: new Date(),
       },
     },
@@ -174,16 +174,20 @@ export async function createContract(formData: FormData): Promise<{ ok: true; id
     const guarantor = guar ? await upsertCustomer(db, guar, branch?._id ?? null) : null;
 
     const total = Math.round((down + installmentAmount * periods) * 100) / 100; // ยอดรวม = ดาวน์ + ผ่อน × งวด (ตามที่ระบบเดิมใช้)
-    const sales = text(formData.get("sales_staff"), 100), checker = text(formData.get("checker"), 100);
+    const sales = await resolveStaff(db, "sales", formData.get("sales_staff"));
+    const checker = await resolveStaff(db, "checker", formData.get("checker"));
+    const collector = await resolveStaff(db, "collector", formData.get("collector"));
+    if (!sales) throw new Error("กรุณาเลือกพนักงานขาย");
+    if (!checker) throw new Error("กรุณาเลือกผู้ตรวจสอบ");
     const _id = new ObjectId();
     const contract = {
-      _id, legacyId, contractNumber, contractDate, status: "active", branchId: branch?._id ?? null, line: text(formData.get("collector_line"), 100),
+      _id, legacyId, contractNumber, contractDate, status: "active", branchId: branch?._id ?? null, line: collector?.name ?? null,
       customerId: customer._id, customer: { fullName: customer.fullName ?? cust.name, phone: cust.phones[0] ?? null, nickname: cust.nickname },
       guarantorId: guarantor?._id ?? null, guarantor: guarantor ? { fullName: guarantor.fullName ?? guar!.name, phone: guar!.phones[0] ?? null, nickname: guar!.nickname } : null,
       productId: stock._id,
       product: { name: stock.name as string, category: (stock.category as string | null) ?? null, model: text(formData.get("model"), 100), serialNumber: text(formData.get("serial_no"), 100), description: null, legacyProductId: stock.legacyId as number, price },
       plan: { total, downPayment: down, installmentAmount, periods, remaining: Math.round((total - down) * 100) / 100, startDate: contractDate, endDate: null as Date | null, collectionDate: null, dueDate: null, collectDay },
-      staff: { salesperson: sales ? { legacyId: null, name: sales } : null, inspector: checker ? { legacyId: null, name: checker } : null, collector: null },
+      staff: { salesperson: sales, inspector: checker, collector },
       notes: null, dataIssues: [] as string[], createdAt: now, updatedAt: now, deletedAt: null,
     };
 

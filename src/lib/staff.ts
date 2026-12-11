@@ -57,3 +57,17 @@ export async function listStaff(kind: StaffKind): Promise<StaffRow[]> {
   // คนที่มีงานจริงขึ้นก่อน (กำลังผ่อนมาก→น้อย แล้วสัญญาทั้งหมด) ที่เหลือเรียงตามชื่อ
   return rows.sort((a, b) => Number(b.active) - Number(a.active) || b.active_contracts - a.active_contracts || b.contracts - a.contracts || a.name.localeCompare(b.name, "th"));
 }
+
+export type StaffOption = { value: string; label: string };
+export type StaffOptions = { sales: StaffOption[]; collectors: StaffOption[]; checkers: StaffOption[] };
+
+/** ตัวเลือกพนักงานสำหรับฟอร์มสัญญา (เฉพาะที่ยังใช้งาน) — value = legacyId */
+export async function getStaffOptions(): Promise<StaffOptions> {
+  await connection();
+  await requirePageUser();
+  const db = await getDb();
+  const rows = await db.collection("staff").find({ active: true, deletedAt: null }, { projection: { source: 1, kind: 1, legacyId: 1, fullName: 1 } }).sort({ fullName: 1 }).toArray();
+  const pick = (source: string, kind: string): StaffOption[] =>
+    rows.filter((r) => r.source === source && r.kind === kind).map((r) => ({ value: String(r.legacyId), label: r.fullName }));
+  return { sales: pick("employee", "sales"), collectors: pick("employee", "collector"), checkers: pick("checker", "checker") };
+}
