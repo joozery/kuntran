@@ -40,9 +40,7 @@ async function EditForm({ params }: { params: PageProps<"/contracts/[id]/edit">[
           </p>
         </div>
         <Field label="สถานะ" required>
-          <select name="status" defaultValue={c.status} className={inputClass}>
-            {(Object.keys(STATUS_LABEL) as ContractStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-          </select>
+          <Select name="status" required defaultValue={c.status} options={(Object.keys(STATUS_LABEL) as ContractStatus[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
         </Field>
         <Field label="สาย (พนักงานเก็บเงิน)">
           <Select name="collector" options={withCurrent(staff.collectors, cs?.collector)} defaultValue={cs?.collector?.legacyId != null ? String(cs.collector.legacyId) : undefined} placeholder={c.line ? `ไม่เปลี่ยน (${c.line})` : "เลือก"} />

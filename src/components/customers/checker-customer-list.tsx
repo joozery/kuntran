@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, CalendarClock, Search, SearchX } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { STATUS_LABEL, type ContractStatus } from "@/lib/contracts";
 import { CC_PAGE_SIZE, listCheckerContracts, type CheckerContractRow, type Person } from "@/lib/checker-customers";
@@ -53,17 +54,15 @@ function PersonBlock({ title, p }: { title: string; p: Person | null }) {
   );
 }
 
-function Filters({ p, checkers, className, input }: { p: Params; checkers: { value: number; label: string }[]; className?: string; input: string }) {
+function Filters({ p, checkers, className, input, mobile }: { p: Params; checkers: { value: number; label: string }[]; className?: string; input: string; mobile?: boolean }) {
   return (
     <form action="/checker-customers" role="search" className={cn("flex flex-wrap gap-2", className)}>
       <div className="relative min-w-[12rem] flex-1">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
         <input name="q" defaultValue={p.q} placeholder="ค้นหาเลขที่สัญญา / ชื่อ / เลขบัตร / เบอร์โทร" enterKeyHint="search" className={cn("w-full pl-10", input)} />
       </div>
-      <select name="checker" defaultValue={p.checker ?? ""} className={cn("w-full sm:w-56 sm:flex-none", input)} aria-label="ผู้ตรวจสอบ">
-        <option value="">ทุกเช็คเกอร์</option>
-        {checkers.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-      </select>
+      <Select name="checker" aria-label="ผู้ตรวจสอบ" variant={mobile ? "pill-lg" : "pill"} className="w-full sm:w-56 sm:flex-none" autoSubmit
+        defaultValue={p.checker !== null ? String(p.checker) : ""} emptyLabel="ทุกเช็คเกอร์" options={checkers.map((c) => ({ value: String(c.value), label: c.label }))} />
       {p.status && <input type="hidden" name="status" value={p.status} />}
       <button className="h-11 shrink-0 rounded-full bg-ink px-5 text-sm font-medium text-white md:h-10">ค้นหา</button>
     </form>
@@ -110,7 +109,7 @@ export async function CheckerCustomerList(p: Params) {
     <>
       <div className="md:hidden">
         <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-4 space-y-3 bg-canvas/95 px-4 pb-3 pt-1 backdrop-blur">
-          <Filters p={p} checkers={checkers} input="h-11 rounded-2xl bg-white px-3 text-base shadow-sm outline-none" />
+          <Filters p={p} checkers={checkers} input="h-11 rounded-2xl bg-white px-3 text-base shadow-sm outline-none" mobile />
           {tabNav}
         </div>
         {rows.length === 0 ? <div className="grid place-items-center py-20 text-center text-muted"><SearchX className="size-10 opacity-50" /><p className="mt-3">ไม่พบสัญญา</p></div> : (

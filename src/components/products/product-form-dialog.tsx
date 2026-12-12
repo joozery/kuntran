@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { Field, Input, inputClass } from "@/components/ui/field";
 import { useModal } from "@/components/providers/modal-provider";
 import { createProduct, updateProduct } from "@/app/(admin)/products/actions";
@@ -44,10 +45,7 @@ export function ProductFormDialog({ open, onOpenChange, product }: Props) {
           <Field label="หมวดหมู่"><Input name="category" defaultValue={product?.category ?? "เฟอร์นิเจอร์/เครื่องใช้ไฟฟ้า"} maxLength={100} /></Field>
           <Field label="ราคา (บาท)" required><Input name="price" type="number" min={0} step="0.01" inputMode="decimal" defaultValue={product?.price ?? ""} required /></Field>
           <Field label="สถานะ">
-            <select name="status" defaultValue={product?.status ?? "active"} className={inputClass}>
-              <option value="active">เปิดขาย</option>
-              <option value="inactive">ปิดขาย</option>
-            </select>
+            <Select name="status" defaultValue={product?.status ?? "active"} options={[{ value: "active", label: "เปิดขาย" }, { value: "inactive", label: "ปิดขาย" }]} />
           </Field>
           <div className="hidden sm:block" />
           <Field label="รหัสสินค้า"><Input name="code" defaultValue={product?.code ?? ""} maxLength={50} /></Field>

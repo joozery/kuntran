@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Search, SearchX } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { thDate } from "@/lib/format";
 import { getStaffOptions } from "@/lib/staff";
@@ -33,14 +34,10 @@ function Filters({ p, sales, checkers, mobile }: { p: SalesLedgerQuery; sales: {
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
         <input name="q" defaultValue={p.q} placeholder="ค้นหาสัญญา / ชื่อ / เบอร์ / เลขบัตร / สินค้า" enterKeyHint="search" className={cn("w-full pl-10", input)} />
       </div>
-      <select name="sales" defaultValue={p.sales ?? ""} aria-label="พนักงานขาย" className={cn("w-full sm:w-48", input)}>
-        <option value="">พนักงานขายทุกคน</option>
-        {sales.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-      </select>
-      <select name="checker" defaultValue={p.checker ?? ""} aria-label="ผู้ตรวจสอบ" className={cn("w-full sm:w-48", input)}>
-        <option value="">ผู้ตรวจสอบทุกคน</option>
-        {checkers.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-      </select>
+      <Select name="sales" aria-label="พนักงานขาย" variant={mobile ? "pill-lg" : "pill"} className="w-full sm:w-48" autoSubmit
+        defaultValue={p.sales !== null ? String(p.sales) : ""} emptyLabel="พนักงานขายทุกคน" options={sales} />
+      <Select name="checker" aria-label="ผู้ตรวจสอบ" variant={mobile ? "pill-lg" : "pill"} className="w-full sm:w-48" autoSubmit
+        defaultValue={p.checker !== null ? String(p.checker) : ""} emptyLabel="ผู้ตรวจสอบทุกคน" options={checkers} />
       <label className="flex items-center gap-1.5 text-xs text-muted">ตั้งแต่<input type="date" name="from" defaultValue={p.from} className={input} /></label>
       <label className="flex items-center gap-1.5 text-xs text-muted">ถึง<input type="date" name="to" defaultValue={p.to} className={input} /></label>
       <button className={cn("shrink-0 rounded-full bg-ink px-5 text-sm font-medium text-white", mobile ? "h-11" : "h-10")}>ค้นหา</button>
