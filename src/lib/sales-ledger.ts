@@ -2,6 +2,7 @@ import type { ObjectId } from "mongodb";
 import { connection } from "next/server";
 import { getDb } from "./mongodb";
 import { requirePageUser } from "./auth";
+import { flexRe, stripTitle } from "./search";
 import { bangkokDate } from "./ledger";
 import { bangkokISO } from "./format";
 import { formatAddress, type CustomerDoc } from "./customers";
@@ -43,8 +44,8 @@ export async function listSalesLedger(opts: SalesLedgerQuery) {
   if (q) {
     const or: Record<string, unknown>[] = [
       { contractNumber: new RegExp("^" + escapeRe(q.toUpperCase())) },
-      { "customer.fullName": new RegExp(escapeRe(q), "i") },
-      { "product.name": new RegExp(escapeRe(q), "i") },
+      { "customer.fullName": flexRe(stripTitle(q)) },
+      { "product.name": flexRe(q) },
     ];
     const digits = q.replace(/[\s-]/g, "");
     if (/^\d{3,}$/.test(digits)) {

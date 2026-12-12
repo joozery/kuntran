@@ -2,6 +2,7 @@ import type { Filter, ObjectId } from "mongodb";
 import { connection } from "next/server";
 import { getDb } from "./mongodb";
 import { requirePageUser } from "./auth";
+import { flexRe, stripTitle } from "./search";
 import type { ContractStatus } from "./contracts";
 
 export const CUSTOMER_PAGE_SIZE = 20;
@@ -21,7 +22,6 @@ export type CustomerRow = {
   buyer: RoleStat; guarantor: RoleStat;
 };
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** ที่อยู่เป็นข้อความเดียว: เลขที่ หมู่ ถนน ตำบล อำเภอ จังหวัด */
 export function formatAddress(a: Address | null | undefined): string {
@@ -41,8 +41,13 @@ export function formatAddress(a: Address | null | undefined): string {
 function searchFilter(q: string): Filter<CustomerDoc> | null {
   const term = q.trim().replace(/\s+/g, " ");
   if (!term) return null;
-  const re = new RegExp(escapeRe(term), "i");
-  const or: Filter<CustomerDoc>[] = [{ fullName: re }, { nickname: re }, { code: re }];
+  const re = flexRe(term);
+  const noTitle = flexRe(stripTitle(term));
+  const or: Filter<CustomerDoc>[] = [
+    { fullName: re }, { fullName: noTitle }, { nickname: re }, { code: re },
+    // พิมพ์ "นายสมชาย ใจดี" หรือ "นาย สมชาย ใจดี" ตามที่เห็นในรายการ (คำนำหน้า+ชื่อ)
+    { $expr: { $regexMatch: { input: { $concat: [{ $ifNull: ["$title", ""] }, { $ifNull: ["$fullName", ""] }] }, regex: re } } },
+  ];
   const digits = term.replace(/[\s-]/g, "");
   if (/^\d{2,}$/.test(digits)) {
     or.push({ idCard: new RegExp("^" + digits) });

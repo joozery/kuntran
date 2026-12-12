@@ -2,6 +2,7 @@ import type { Filter, ObjectId } from "mongodb";
 import { connection } from "next/server";
 import { getDb } from "./mongodb";
 import { requirePageUser } from "./auth";
+import { flexRe, stripTitle } from "./search";
 import type { ContractStatus } from "./contracts";
 import { formatAddress, type CustomerDoc } from "./customers";
 
@@ -27,8 +28,8 @@ export async function listCheckerContracts(opts: { q: string; checker: number | 
   if (q) {
     const or: Record<string, unknown>[] = [
       { contractNumber: new RegExp("^" + escapeRe(q.toUpperCase())) },
-      { "customer.fullName": new RegExp(escapeRe(q), "i") },
-      { "guarantor.fullName": new RegExp(escapeRe(q), "i") },
+      { "customer.fullName": flexRe(stripTitle(q)) },
+      { "guarantor.fullName": flexRe(stripTitle(q)) },
     ];
     const digits = q.replace(/[\s-]/g, "");
     if (/^\d{3,}$/.test(digits)) {
