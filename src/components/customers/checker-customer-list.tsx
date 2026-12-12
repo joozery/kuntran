@@ -24,15 +24,15 @@ const statusClass: Record<ContractStatus, string> = { active: "bg-brand/10 text-
 const Badge = ({ s }: { s: ContractStatus }) => <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", statusClass[s])}>{STATUS_LABEL[s] ?? s}</span>;
 
 function PersonCells({ p }: { p: Person | null }) {
-  if (!p) return <td colSpan={5} className="px-3 py-3 text-muted">ไม่มีผู้ค้ำประกัน</td>;
+  if (!p) return <td colSpan={5} className="border border-ink/25 bg-canvas/60 px-3 py-3 text-center text-muted">ไม่มีผู้ค้ำประกัน</td>;
   const name = p.id ? <Link href={`/customers/${p.id}`} className="font-medium hover:underline">{p.name}</Link> : <span className="font-medium">{p.name}</span>;
   return (
     <>
-      <td className="px-3 py-3">{name}</td>
-      <td className="whitespace-nowrap px-3 py-3 tabular-nums">{fmtIdCard(p.idCard)}</td>
-      <td className="px-3 py-3">{p.nickname ?? "-"}</td>
-      <td className="max-w-[220px] px-3 py-3 text-muted">{p.address || "-"}</td>
-      <td className="whitespace-nowrap px-3 py-3">{p.phones.length ? p.phones.map((x) => <div key={x}>{x}</div>) : "-"}</td>
+      <td className="border border-ink/25 px-3 py-3">{name}</td>
+      <td className="border border-ink/25 whitespace-nowrap px-3 py-3 tabular-nums">{fmtIdCard(p.idCard)}</td>
+      <td className="border border-ink/25 px-3 py-3">{p.nickname ?? "-"}</td>
+      <td className="border border-ink/25 max-w-[220px] px-3 py-3 text-muted">{p.address || "-"}</td>
+      <td className="border border-ink/25 whitespace-nowrap px-3 py-3">{p.phones.length ? p.phones.map((x) => <div key={x}>{x}</div>) : "-"}</td>
     </>
   );
 }
@@ -105,7 +105,7 @@ export async function CheckerCustomerList(p: Params) {
       ))}
     </nav>
   );
-  const th = "px-3 py-2 font-medium";
+  const th = "border border-ink/25 bg-canvas px-3 py-2 font-medium text-ink/70";
   return (
     <>
       <div className="md:hidden">
@@ -122,29 +122,29 @@ export async function CheckerCustomerList(p: Params) {
         <Filters p={p} checkers={checkers} className="w-full" input="h-10 rounded-full bg-canvas px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand" />
         {tabNav}
         {rows.length === 0 ? <p className="py-16 text-center text-muted">ไม่พบสัญญา</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1500px] text-left text-sm">
+          <div className="overflow-x-auto rounded-xl border border-ink/25">
+            <table className="w-full min-w-[1500px] border-collapse text-left text-sm">
               <thead className="text-xs text-muted">
                 <tr>
                   <th rowSpan={2} className={th}>เลขที่สัญญา</th>
-                  <th colSpan={5} className="border-l border-line bg-brand/5 px-3 py-2 text-center font-medium">ข้อมูลผู้ซื้อ</th>
-                  <th colSpan={5} className="border-l border-line bg-amber-50 px-3 py-2 text-center font-medium">ข้อมูลคนค้ำประกัน</th>
-                  <th rowSpan={2} className={cn(th, "border-l border-line")}>สถานะ</th>
-                  <th rowSpan={2} className={cn(th, "text-right")}>Action</th>
+                  <th colSpan={5} className="border border-ink/25 bg-brand/10 px-3 py-2 text-center font-semibold text-ink">ข้อมูลผู้ซื้อ</th>
+                  <th colSpan={5} className="border border-ink/25 bg-amber-100 px-3 py-2 text-center font-semibold text-ink">ข้อมูลคนค้ำประกัน</th>
+                  <th rowSpan={2} className={th}>สถานะ</th>
+                  <th rowSpan={2} className={cn(th, "text-center")}>Action</th>
                 </tr>
                 <tr>
-                  {["ชื่อ-สกุล", "เลขบัตร", "ชื่อเล่น", "ที่อยู่", "เบอร์โทร"].map((h, i) => <th key={"b" + h} className={cn(th, i === 0 && "border-l border-line")}>{h}</th>)}
-                  {["ชื่อ-สกุล", "เลขบัตร", "ชื่อเล่น", "ที่อยู่", "เบอร์โทร"].map((h, i) => <th key={"g" + h} className={cn(th, i === 0 && "border-l border-line")}>{h}</th>)}
+                  {["ชื่อ-สกุล", "เลขบัตร", "ชื่อเล่น", "ที่อยู่", "เบอร์โทร"].map((h) => <th key={"b" + h} className={th}>{h}</th>)}
+                  {["ชื่อ-สกุล", "เลขบัตร", "ชื่อเล่น", "ที่อยู่", "เบอร์โทร"].map((h) => <th key={"g" + h} className={th}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={r.id} className="border-t border-line align-top hover:bg-canvas/50">
-                    <td className="whitespace-nowrap px-3 py-3 font-medium"><span className="mr-2 text-xs text-muted">{(p.page - 1) * CC_PAGE_SIZE + i + 1}</span>{r.contractNumber ?? `#${r.id}`}{r.checker && <div className="text-xs font-normal text-muted">{r.checker}</div>}</td>
+                  <tr key={r.id} className="align-top odd:bg-white even:bg-canvas/40 hover:bg-brand/5">
+                    <td className="border border-ink/25 whitespace-nowrap px-3 py-3 font-medium"><span className="mr-2 text-xs text-muted">{(p.page - 1) * CC_PAGE_SIZE + i + 1}</span>{r.contractNumber ?? `#${r.id}`}{r.checker && <div className="text-xs font-normal text-muted">{r.checker}</div>}</td>
                     <PersonCells p={r.buyer} />
                     <PersonCells p={r.guarantor} />
-                    <td className="px-3 py-3"><Badge s={r.status} /></td>
-                    <td className="px-3 py-3 text-right"><Link href={`/contracts/${r.id}`} className="inline-flex items-center gap-1 rounded-full bg-canvas px-3 py-1.5 text-xs font-medium hover:text-brand"><Eye className="size-3.5" />ดู</Link></td>
+                    <td className="border border-ink/25 px-3 py-3 text-center"><Badge s={r.status} /></td>
+                    <td className="border border-ink/25 px-3 py-3 text-center"><Link href={`/contracts/${r.id}`} className="inline-flex items-center gap-1 rounded-full bg-canvas px-3 py-1.5 text-xs font-medium hover:text-brand"><Eye className="size-3.5" />ดู</Link></td>
                   </tr>
                 ))}
               </tbody>
