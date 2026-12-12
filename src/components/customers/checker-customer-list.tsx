@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Eye, Search, SearchX } from "lucide-react";
+import { ChevronLeft, ChevronRight, CalendarClock, Search, SearchX } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { STATUS_LABEL, type ContractStatus } from "@/lib/contracts";
@@ -77,7 +77,7 @@ function MobileCard({ r }: { r: CheckerContractRow }) {
       {r.checker && <p className="text-xs text-muted">ผู้ตรวจสอบ: {r.checker}</p>}
       <PersonBlock title="ผู้ซื้อ" p={r.buyer} />
       <PersonBlock title="ผู้ค้ำประกัน" p={r.guarantor} />
-      <Link href={`/contracts/${r.id}`} className="flex h-10 items-center justify-center gap-1 rounded-full bg-canvas text-sm font-medium"><Eye className="size-4" />ดูสัญญา</Link>
+      <Link href={`/contracts/${r.id}/schedule`} className="flex h-10 items-center justify-center gap-1 rounded-full bg-canvas text-sm font-medium"><CalendarClock className="size-4" />ตารางผ่อนชำระ</Link>
     </div>
   );
 }
@@ -144,7 +144,7 @@ export async function CheckerCustomerList(p: Params) {
                     <PersonCells p={r.buyer} />
                     <PersonCells p={r.guarantor} />
                     <td className="border border-ink/25 px-3 py-3 text-center"><Badge s={r.status} /></td>
-                    <td className="border border-ink/25 px-3 py-3 text-center"><Link href={`/contracts/${r.id}`} className="inline-flex items-center gap-1 rounded-full bg-canvas px-3 py-1.5 text-xs font-medium hover:text-brand"><Eye className="size-3.5" />ดู</Link></td>
+                    <td className="border border-ink/25 px-3 py-3 text-center"><Link href={`/contracts/${r.id}/schedule`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-canvas px-3 py-1.5 text-xs font-medium hover:text-brand"><CalendarClock className="size-3.5" />ตารางผ่อนชำระ</Link></td>
                   </tr>
                 ))}
               </tbody>
