@@ -33,7 +33,7 @@ function Filters({ p, sales, checkers, mobile }: { p: SalesLedgerQuery; sales: {
     <FilterForm action="/sales-ledger" role="search" className="flex flex-wrap items-center gap-2">
       <div className="relative min-w-[12rem] flex-1">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-        <input name="q" defaultValue={p.q} placeholder="ค้นหาสัญญา / ชื่อ / เบอร์ / เลขบัตร / สินค้า" enterKeyHint="search" className={cn("w-full pl-10", input)} />
+        <input name="q" defaultValue={p.q} placeholder="ค้นหาสัญญา / ชื่อ / เบอร์ / เลขบัตร / ที่อยู่ / สินค้า" enterKeyHint="search" className={cn("w-full pl-10", input)} />
       </div>
       <Select name="sales" aria-label="พนักงานขาย" variant={mobile ? "pill-lg" : "pill"} className="w-full sm:w-48" autoSubmit
         defaultValue={p.sales !== null ? String(p.sales) : ""} emptyLabel="พนักงานขายทุกคน" options={sales} />

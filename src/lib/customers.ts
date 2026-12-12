@@ -2,7 +2,7 @@ import type { Filter, ObjectId } from "mongodb";
 import { connection } from "next/server";
 import { getDb } from "./mongodb";
 import { requirePageUser } from "./auth";
-import { flexRe, stripTitle } from "./search";
+import { addressFilter, flexRe, stripTitle } from "./search";
 import type { ContractStatus } from "./contracts";
 
 export const CUSTOMER_PAGE_SIZE = 20;
@@ -48,6 +48,8 @@ function searchFilter(q: string): Filter<CustomerDoc> | null {
     // พิมพ์ "นายสมชาย ใจดี" หรือ "นาย สมชาย ใจดี" ตามที่เห็นในรายการ (คำนำหน้า+ชื่อ)
     { $expr: { $regexMatch: { input: { $concat: [{ $ifNull: ["$title", ""] }, { $ifNull: ["$fullName", ""] }] }, regex: re } } },
   ];
+  const addr = addressFilter(term);
+  if (addr) or.push(addr as Filter<CustomerDoc>);
   const digits = term.replace(/[\s-]/g, "");
   if (/^\d{2,}$/.test(digits)) {
     or.push({ idCard: new RegExp("^" + digits) });

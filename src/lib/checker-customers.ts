@@ -2,7 +2,7 @@ import type { Filter, ObjectId } from "mongodb";
 import { connection } from "next/server";
 import { getDb } from "./mongodb";
 import { requirePageUser } from "./auth";
-import { flexRe, stripTitle } from "./search";
+import { addressFilter, flexRe, stripTitle } from "./search";
 import type { ContractStatus } from "./contracts";
 import { formatAddress, type CustomerDoc } from "./customers";
 
@@ -31,10 +31,14 @@ export async function listCheckerContracts(opts: { q: string; checker: number | 
       { "customer.fullName": flexRe(stripTitle(q)) },
       { "guarantor.fullName": flexRe(stripTitle(q)) },
     ];
+    // ลูกค้าที่ตรงกับเลขบัตร / เบอร์โทร / ที่อยู่ → สัญญาที่เขาเกี่ยวข้อง
     const digits = q.replace(/[\s-]/g, "");
-    if (/^\d{3,}$/.test(digits)) {
-      // เลขบัตร / เบอร์โทร ของผู้ซื้อหรือผู้ค้ำ
-      const ids = await cust.distinct("_id", { deletedAt: null, $or: [{ idCard: new RegExp("^" + digits) }, { phones: new RegExp(digits.split("").join("-?")) }] });
+    const byCustomer: Record<string, unknown>[] = [];
+    if (/^\d{3,}$/.test(digits)) byCustomer.push({ idCard: new RegExp("^" + digits) }, { phones: new RegExp(digits.split("").join("-?")) });
+    const addr = addressFilter(q);
+    if (addr) byCustomer.push(addr);
+    if (byCustomer.length) {
+      const ids = await cust.distinct("_id", { deletedAt: null, $or: byCustomer } as never);
       if (ids.length) or.push({ customerId: { $in: ids } }, { guarantorId: { $in: ids } });
     }
     and.push({ $or: or } as never);

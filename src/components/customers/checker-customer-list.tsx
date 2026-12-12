@@ -60,7 +60,7 @@ function Filters({ p, checkers, className, input, mobile }: { p: Params; checker
     <FilterForm action="/checker-customers" role="search" className={cn("flex flex-wrap gap-2", className)}>
       <div className="relative min-w-[12rem] flex-1">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-        <input name="q" defaultValue={p.q} placeholder="ค้นหาเลขที่สัญญา / ชื่อ / เลขบัตร / เบอร์โทร" enterKeyHint="search" className={cn("w-full pl-10", input)} />
+        <input name="q" defaultValue={p.q} placeholder="ค้นหาสัญญา / ชื่อ / เลขบัตร / เบอร์ / ที่อยู่" enterKeyHint="search" className={cn("w-full pl-10", input)} />
       </div>
       <Select name="checker" aria-label="ผู้ตรวจสอบ" variant={mobile ? "pill-lg" : "pill"} className="w-full sm:w-56 sm:flex-none" autoSubmit
         defaultValue={p.checker !== null ? String(p.checker) : ""} emptyLabel="ทุกเช็คเกอร์" options={checkers.map((c) => ({ value: String(c.value), label: c.label }))} />
