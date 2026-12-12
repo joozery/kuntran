@@ -42,7 +42,23 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
 
   return (
     <div className="space-y-5">
-      <Card className="flex flex-wrap items-center justify-between gap-3">
+      {/* มือถือ: หัวแบบแอป */}
+      <div className="md:hidden">
+        <div className="flex items-center gap-3">
+          <Link href="/checker-customers" aria-label="กลับ" className="grid size-10 shrink-0 place-items-center rounded-full bg-white shadow-sm active:bg-canvas"><ArrowLeft className="size-5" /></Link>
+          <div className="min-w-0">
+            <h2 className="truncate text-lg font-bold">ตารางผ่อนชำระ</h2>
+            <p className="truncate text-xs text-muted">สัญญา {c.contractNumber} · {STATUS_LABEL[c.status]} · {fmt(c.contractDate)}</p>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-2">
+          {l && l.pendingCount > 0 && <RecordPaymentButton id={id} contractNumber={c.contractNumber} amount={c.plan?.installmentAmount ?? 0} />}
+          <Button asChild variant="outline"><Link href={`/contracts/${id}`}><FileText className="size-4" />รายละเอียดสัญญา</Link></Button>
+        </div>
+      </div>
+
+      {/* จอใหญ่ */}
+      <Card className="hidden flex-wrap items-center justify-between gap-3 md:flex">
         <div className="flex items-center gap-3">
           <Button asChild variant="outline" size="sm"><Link href="/checker-customers"><ArrowLeft className="size-4" />กลับ</Link></Button>
           <div>
@@ -56,6 +72,18 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
         </div>
       </Card>
 
+      {/* มือถือ: ความคืบหน้า */}
+      <Card className="space-y-3 md:hidden">
+        <div className="flex items-end justify-between">
+          <div><p className="text-xs text-muted">คงเหลือ</p><p className="text-2xl font-bold">{baht(l?.balanceCalc ?? sum(pending))}</p></div>
+          <p className="text-right text-xs text-muted">ชำระแล้ว {paid.length}/{payments.length} งวด<br />{baht(sum(paid))}</p>
+        </div>
+        <div className="h-2.5 overflow-hidden rounded-full bg-canvas" role="progressbar" aria-valuemin={0} aria-valuemax={payments.length} aria-valuenow={paid.length}>
+          <div className="h-full rounded-full bg-brand" style={{ width: `${payments.length ? Math.round((paid.length / payments.length) * 100) : 0}%` }} />
+        </div>
+        {nOverdue > 0 && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-600">ค้างชำระ {nOverdue} งวด</p>}
+      </Card>
+
       <Card>
         <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div><dt className="text-xs text-muted">ผู้ซื้อ</dt><dd className="font-medium">{c.customer?.fullName ?? "-"}</dd><dd className="text-muted">{c.customer?.phone ?? ""}</dd></div>
@@ -64,19 +92,40 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
         </dl>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {stats.map((s) => (
-          <Card key={s.label} className="p-4">
+      <div className="grid grid-cols-3 gap-2 md:grid-cols-3 md:gap-3 xl:grid-cols-6">
+        {stats.map((s, i) => (
+          <Card key={s.label} className={cn("p-4", i >= 3 && "hidden md:block")}>
             <p className="text-xs text-muted">{s.label}</p>
-            <p className={cn("mt-1 text-base font-bold", s.warn && "text-red-600")}>{s.value}</p>
+            <p className={cn("mt-1 break-words text-sm font-bold md:text-base", s.warn && "text-red-600")}>{s.value}</p>
           </Card>
         ))}
       </div>
 
       <Card>
-        <h3 className="mb-4 font-semibold">งวดทั้งหมด ({payments.length})</h3>
+        <h3 className="mb-3 font-semibold md:mb-4">งวดทั้งหมด ({payments.length})</h3>
         {payments.length === 0 ? <p className="py-10 text-center text-sm text-muted">ไม่มีตารางงวดของสัญญานี้</p> : (
-          <div className="overflow-x-auto rounded-xl border border-ink/25">
+          <>
+          <ul className="space-y-2 md:hidden">
+            {payments.map((p) => {
+              const late = overdue(p);
+              const done = p.status === "paid";
+              return (
+                <li key={p.legacyId} className={cn("flex items-center gap-3 rounded-2xl border p-3", late ? "border-red-200 bg-red-50" : done ? "border-line bg-white" : "border-line bg-canvas/50")}>
+                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold", done ? "bg-brand text-white" : late ? "bg-red-100 text-red-700" : "bg-white text-ink shadow-sm")}>{p.seq}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold tabular-nums">{baht(p.amount)}</p>
+                    <p className={cn("text-xs", late ? "font-medium text-red-600" : "text-muted")}>ครบกำหนด {fmt(p.dueDate)}</p>
+                    {done && <p className="truncate text-xs text-muted">จ่ายเมื่อ {fmt(p.paidAt)}{p.receiptNumber ? ` · ใบเสร็จ ${p.receiptNumber}` : ""}</p>}
+                  </div>
+                  <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", done ? "bg-brand-soft text-emerald-800" : late ? "bg-red-100 text-red-700" : "bg-white text-muted")}>
+                    {done ? "ชำระแล้ว" : late ? "เกินกำหนด" : "รอชำระ"}
+                  </span>
+                </li>
+              );
+            })}
+            <li className="flex justify-between rounded-2xl bg-canvas px-4 py-3 text-sm font-medium"><span>รวม {payments.length} งวด</span><span>{baht(sum(payments))}</span></li>
+          </ul>
+          <div className="hidden overflow-x-auto rounded-xl border border-ink/25 md:block">
             <table className="w-full min-w-[640px] border-collapse text-left text-sm">
               <thead className="bg-canvas text-xs text-ink/70">
                 <tr>{["งวดที่", "ครบกำหนด", "จำนวนเงิน", "สถานะ", "วันที่ชำระ", "เลขที่ใบเสร็จ"].map((h) => <th key={h} className={cn(cell, "font-medium")}>{h}</th>)}</tr>
@@ -109,6 +158,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
               </tfoot>
             </table>
           </div>
+          </>
         )}
       </Card>
     </div>
