@@ -4,7 +4,7 @@ import { PlaceholderPage } from "@/components/common/placeholder-page";
 import { findMenu, menu } from "@/config/menu";
 
 export function generateStaticParams() {
-  return menu.filter((m) => !["dashboard", "contracts", "users", "branches", "products", "customers", "checker-customers", "sales-staff", "collectors", "checkers"].includes(m.slug)).map((m) => ({ slug: m.slug }));
+  return menu.filter((m) => !["dashboard", "contracts", "users", "branches", "products", "customers", "checker-customers", "sales-ledger", "sales-staff", "collectors", "checkers"].includes(m.slug)).map((m) => ({ slug: m.slug }));
 }
 
 async function PageContent({ params }: { params: PageProps<"/[slug]">["params"] }) {
