@@ -45,7 +45,7 @@ function SearchForm({ q, filter, className, inputClass }: { q: string; filter: C
   return (
     <FilterForm action="/customers" role="search" className={cn("relative", className)}>
       <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-      <input name="q" defaultValue={q} placeholder="ค้นหาชื่อ / เลขบัตร / เบอร์โทร / ที่อยู่" enterKeyHint="search" className={inputClass} />
+      <input name="q" defaultValue={q} placeholder="ค้นหาชื่อ / ชื่อเล่น / เลขบัตร / เบอร์ / ที่อยู่" enterKeyHint="search" className={inputClass} />
       {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
     </FilterForm>
   );

@@ -44,7 +44,7 @@ function searchFilter(q: string): Filter<CustomerDoc> | null {
   const re = flexRe(term);
   const noTitle = flexRe(stripTitle(term));
   const or: Filter<CustomerDoc>[] = [
-    { fullName: re }, { fullName: noTitle }, { nickname: re }, { code: re },
+    { fullName: re }, { fullName: noTitle }, { nickname: noTitle }, { surname: noTitle }, { name: noTitle }, { nickname: re }, { code: re },
     // พิมพ์ "นายสมชาย ใจดี" หรือ "นาย สมชาย ใจดี" ตามที่เห็นในรายการ (คำนำหน้า+ชื่อ)
     { $expr: { $regexMatch: { input: { $concat: [{ $ifNull: ["$title", ""] }, { $ifNull: ["$fullName", ""] }] }, regex: re } } },
   ];

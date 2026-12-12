@@ -49,7 +49,9 @@ export async function listSalesLedger(opts: SalesLedgerQuery) {
     ];
     // ลูกค้าที่ตรงกับเลขบัตร / เบอร์โทร / ที่อยู่ → สัญญาที่เขาเกี่ยวข้อง
     const digits = q.replace(/[\s-]/g, "");
-    const byCustomer: Record<string, unknown>[] = [];
+    // ชื่อเล่น / นามสกุล / ชื่อ ของผู้ซื้อและผู้ค้ำ (ข้อมูลอยู่ในลูกค้า ไม่ได้อยู่ในสัญญา)
+    const nameRe = flexRe(stripTitle(q));
+    const byCustomer: Record<string, unknown>[] = [{ nickname: nameRe }, { surname: nameRe }, { name: nameRe }];
     if (/^\d{3,}$/.test(digits)) byCustomer.push({ idCard: new RegExp("^" + digits) }, { phones: new RegExp(digits.split("").join("-?")) });
     const addr = addressFilter(q);
     if (addr) byCustomer.push(addr);
