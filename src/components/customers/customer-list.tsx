@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Phone, Search, SearchX } from "lucide-react"
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { CUSTOMER_PAGE_SIZE, listCustomers, type CustomerFilter, type CustomerRow, type RoleStat } from "@/lib/customers";
+import { FilterForm } from "@/components/ui/filter-form";
 
 const num = new Intl.NumberFormat("th-TH");
 const baht = (n: number) => `฿${num.format(n)}`;
@@ -42,11 +43,11 @@ function Tabs({ tabs, q, filter, segmented }: { tabs: Tab[]; q: string; filter: 
 
 function SearchForm({ q, filter, className, inputClass }: { q: string; filter: CustomerFilter; className?: string; inputClass: string }) {
   return (
-    <form action="/customers" role="search" className={cn("relative", className)}>
+    <FilterForm action="/customers" role="search" className={cn("relative", className)}>
       <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
       <input name="q" defaultValue={q} placeholder="ค้นหาชื่อ / เลขบัตร / เบอร์โทร" enterKeyHint="search" className={inputClass} />
       {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
-    </form>
+    </FilterForm>
   );
 }
 

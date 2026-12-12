@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { ContractRowActions } from "./contract-row-actions";
 import { listContracts, STATUS_LABEL, type ContractRow, type ContractStatus } from "@/lib/contracts";
+import { FilterForm } from "@/components/ui/filter-form";
 
 const statusLabel = STATUS_LABEL;
 const statusStyle: Record<ContractStatus, string> = {
@@ -63,11 +64,11 @@ function StatusTabs({ tabs, q, status, className, segmented }: { tabs: Tab[]; q:
 
 function SearchForm({ q, status, className, inputClass }: { q: string; status?: ContractStatus; className?: string; inputClass: string }) {
   return (
-    <form action="/contracts" role="search" className={cn("relative", className)}>
+    <FilterForm action="/contracts" role="search" className={cn("relative", className)}>
       <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
       <input name="q" defaultValue={q} placeholder="เลขสัญญา / ชื่อลูกค้า / เบอร์โทร" enterKeyHint="search" className={inputClass} />
       {status && <input type="hidden" name="status" value={status} />}
-    </form>
+    </FilterForm>
   );
 }
 

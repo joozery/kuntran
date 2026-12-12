@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { STATUS_LABEL, type ContractStatus } from "@/lib/contracts";
 import { CC_PAGE_SIZE, listCheckerContracts, type CheckerContractRow, type Person } from "@/lib/checker-customers";
 import { fmtIdCard } from "./customer-list";
+import { FilterForm } from "@/components/ui/filter-form";
 
 const num = new Intl.NumberFormat("th-TH");
 type Params = { q: string; checker: number | null; status: ContractStatus | null; page: number };
@@ -56,7 +57,7 @@ function PersonBlock({ title, p }: { title: string; p: Person | null }) {
 
 function Filters({ p, checkers, className, input, mobile }: { p: Params; checkers: { value: number; label: string }[]; className?: string; input: string; mobile?: boolean }) {
   return (
-    <form action="/checker-customers" role="search" className={cn("flex flex-wrap gap-2", className)}>
+    <FilterForm action="/checker-customers" role="search" className={cn("flex flex-wrap gap-2", className)}>
       <div className="relative min-w-[12rem] flex-1">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
         <input name="q" defaultValue={p.q} placeholder="ค้นหาเลขที่สัญญา / ชื่อ / เลขบัตร / เบอร์โทร" enterKeyHint="search" className={cn("w-full pl-10", input)} />
@@ -65,7 +66,7 @@ function Filters({ p, checkers, className, input, mobile }: { p: Params; checker
         defaultValue={p.checker !== null ? String(p.checker) : ""} emptyLabel="ทุกเช็คเกอร์" options={checkers.map((c) => ({ value: String(c.value), label: c.label }))} />
       {p.status && <input type="hidden" name="status" value={p.status} />}
       <button className="h-11 shrink-0 rounded-full bg-ink px-5 text-sm font-medium text-white md:h-10">ค้นหา</button>
-    </form>
+    </FilterForm>
   );
 }
 

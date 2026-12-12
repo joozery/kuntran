@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { thDate } from "@/lib/format";
 import { getStaffOptions } from "@/lib/staff";
 import { listSalesLedger, SL_PAGE_SIZE, type SalesLedgerQuery, type SalesLedgerRow } from "@/lib/sales-ledger";
+import { FilterForm } from "@/components/ui/filter-form";
 
 const num = new Intl.NumberFormat("th-TH");
 const money = (n: number) => num.format(n);
@@ -29,7 +30,7 @@ const td = cn(B, "px-3 py-2.5 align-top");
 function Filters({ p, sales, checkers, mobile }: { p: SalesLedgerQuery; sales: { value: string; label: string }[]; checkers: { value: string; label: string }[]; mobile?: boolean }) {
   const input = cn("rounded-full bg-canvas px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand", mobile ? "h-11 rounded-2xl bg-white text-base shadow-sm" : "h-10");
   return (
-    <form action="/sales-ledger" role="search" className="flex flex-wrap items-center gap-2">
+    <FilterForm action="/sales-ledger" role="search" className="flex flex-wrap items-center gap-2">
       <div className="relative min-w-[12rem] flex-1">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
         <input name="q" defaultValue={p.q} placeholder="ค้นหาสัญญา / ชื่อ / เบอร์ / เลขบัตร / สินค้า" enterKeyHint="search" className={cn("w-full pl-10", input)} />
@@ -42,7 +43,7 @@ function Filters({ p, sales, checkers, mobile }: { p: SalesLedgerQuery; sales: {
       <label className="flex items-center gap-1.5 text-xs text-muted">ถึง<input type="date" name="to" defaultValue={p.to} className={input} /></label>
       <button className={cn("shrink-0 rounded-full bg-ink px-5 text-sm font-medium text-white", mobile ? "h-11" : "h-10")}>ค้นหา</button>
       {(p.q || p.sales !== null || p.checker !== null || p.from || p.to) && <Link href="/sales-ledger" className="text-sm text-muted underline">ล้าง</Link>}
-    </form>
+    </FilterForm>
   );
 }
 

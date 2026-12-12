@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { thDate } from "@/lib/format";
 import { listProducts, PRODUCT_PAGE_SIZE, PRODUCT_STATUS_LABEL, type ProductFilter, type ProductRow } from "@/lib/products";
 import { ProductRowActions } from "./product-actions";
+import { FilterForm } from "@/components/ui/filter-form";
 
 const baht = new Intl.NumberFormat("th-TH");
 const money = (n: number | null) => (n === null ? "-" : baht.format(n));
@@ -51,11 +52,11 @@ function Tabs({ tabs, q, filter, className, segmented }: { tabs: Tab[]; q: strin
 
 function SearchForm({ q, filter, className, inputClass }: { q: string; filter: ProductFilter; className?: string; inputClass: string }) {
   return (
-    <form action="/products" role="search" className={cn("relative", className)}>
+    <FilterForm action="/products" role="search" className={cn("relative", className)}>
       <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
       <input name="q" defaultValue={q} placeholder="ค้นหาชื่อ / รุ่น / S/N" enterKeyHint="search" className={inputClass} />
       {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
-    </form>
+    </FilterForm>
   );
 }
 
