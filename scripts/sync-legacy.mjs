@@ -217,8 +217,8 @@ if (toInsertCust.length) await cuCol.insertMany(toInsertCust.map(strip));
 for (const c of liveCust) if (c._fill && Object.keys(c._fill).length) await cuCol.updateOne({ _id: c._id }, { $set: { ...c._fill, updatedAt: now } });
 if (contractDocs.length) await ctCol.insertMany(contractDocs);
 {
-  // งวดที่เติมเอง (กลุ่ม 2) ยังไม่มี legacyId — ขอเลขต่อจากสูงสุดของทั้งฐานข้อมูลและที่กำลังเพิ่ม
-  let top = Math.max((await payCol.find({}, { projection: { legacyId: 1 } }).sort({ legacyId: -1 }).limit(1).toArray())[0]?.legacyId ?? 0, ...payments.map((p) => p.legacyId ?? 0));
+  // งวดที่เติมเอง (กลุ่ม 2) ไม่มี id ในระบบเดิม — ใช้ช่วงเลข 900,000,000+ เพื่อไม่ชนกับ id ที่ระบบเดิมจะออกให้ในอนาคต
+  let top = Math.max(900000000, (await payCol.find({ legacyId: { $gte: 900000000 } }, { projection: { legacyId: 1 } }).sort({ legacyId: -1 }).limit(1).toArray())[0]?.legacyId ?? 0);
   for (const p of payments) if (p.legacyId === null) { p.legacyId = ++top; delete p.needsId; }
 }
 if (payments.length) await payCol.insertMany(payments);

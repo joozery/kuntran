@@ -75,11 +75,9 @@ fs.writeFileSync(file, JSON.stringify({
 }), { mode: 0o600 });
 console.log("backup →", file);
 
-const counters = db.collection("counters");
-const top = (await py.find({}, { projection: { legacyId: 1 } }).sort({ legacyId: -1 }).limit(1).toArray())[0]?.legacyId ?? 0;
-await counters.updateOne({ _id: "payments" }, { $max: { seq: top } }, { upsert: true });
-const got = await counters.findOneAndUpdate({ _id: "payments" }, { $inc: { seq: targets.length } }, { returnDocument: "after" });
-let nid = got.seq - targets.length + 1;
+// งวดที่เติมเองไม่มี id ในระบบเดิม — ใช้ช่วงเลข 900,000,000+ ไม่ให้ชนกับ id ที่ซิงก์จากระบบเดิมในอนาคต
+let nid = Math.max(900000001, ((await py.find({ legacyId: { $gte: 900000000 } }, { projection: { legacyId: 1 } }).sort({ legacyId: -1 }).limit(1).toArray())[0]?.legacyId ?? 0) + 1);
+await db.collection("counters").updateOne({ _id: "payments" }, { $max: { seq: nid + targets.length } }, { upsert: true });
 
 const now = new Date(); let done = 0;
 for (const t of targets) {
