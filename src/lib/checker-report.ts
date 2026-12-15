@@ -13,7 +13,7 @@ export type ReportRow = {
   key: string; dueDate: Date | null; paidAt: Date | null; seq: number; amount: number; collected: number; receipt: string | null; status: ReportStatus;
   contractId: number; contractNumber: string; customer: string; balance: number; slipId: string | null;
   /** นับเพียว น้ำเงิน: 1 เมื่อเก็บเงินได้แล้ว */ countBlue: number;
-  /** P ดำ: ถึงเดือนนั้นแล้วแต่ยังเก็บไม่ได้ */ pBlack: boolean;
+  /** P ดำ: ขึ้นทุกแถวเมื่อถึงเดือนนั้นแล้ว (พร้อมกับ P น้ำเงิน) */ pBlack: boolean;
   /** P น้ำเงิน: 1 เมื่อถึงเดือนนั้นแล้ว (เดือนปัจจุบันหรือที่ผ่านมา) */ pBlue: number;
 };
 
@@ -110,7 +110,7 @@ export async function getCheckerMonth(checkerId: number, ym: string, q: string, 
       key: String(p.legacyId), dueDate: p.dueDate, paidAt: p.paidAt ?? null, seq: p.seq, amount: p.amount ?? 0, collected: paid ? (p.amount ?? 0) : 0, receipt: p.receiptNumber ?? null,
       status: paid ? "paid" : p.dueDate && p.dueDate < today ? "overdue" : "pending",
       contractId: c.legacyId, contractNumber: c.contractNumber, customer: c.customer?.fullName ?? "-", balance: c.ledger?.balanceCalc ?? 0, slipId: p.slipId ?? null,
-      countBlue: paid ? 1 : 0, pBlack: reached && !paid, pBlue: reached ? 1 : 0,
+      countBlue: paid ? 1 : 0, pBlack: reached, pBlue: reached ? 1 : 0,
     });
   }
   const cset = (f: (x: ReportRow) => boolean) => new Set(rows.filter(f).map((x) => x.contractId));

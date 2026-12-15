@@ -22,7 +22,7 @@ export function MonthSummary({ s }: { s: Summary }) {
         <Row k="งวดที่ครบกำหนด:" v={`${num(s.installments)} งวด`} /><Row k="เก็บได้:" v={`${num(s.installmentsPaid)} งวด`} tone="text-emerald-600" />
       </Group>
       <Group title="สรุปตามสี">
-        <Row k="นับเพียว น้ำเงิน (เก็บได้):" v={`${num(s.countBlue)} ใบ`} tone="text-blue-700" /><Row k="P ดำ (ถึงเดือนแล้ว ยังไม่เก็บ):" v={`${num(s.pBlack)} ใบ`} />
+        <Row k="นับเพียว น้ำเงิน (เก็บได้):" v={`${num(s.countBlue)} ใบ`} tone="text-blue-700" /><Row k="P ดำ (ถึงเดือนแล้ว):" v={`${num(s.pBlack)} ใบ`} />
         <Row k="P น้ำเงิน (ถึงเดือนแล้ว):" v={`${num(s.pBlue)} ใบ`} tone="text-blue-700" />
       </Group>
       <Group title="จำนวนเงิน">
