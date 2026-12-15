@@ -7,11 +7,16 @@ export type ContractStatus = "active" | "completed" | "closed";
 export const PAGE_SIZE = 20;
 export const STATUS_LABEL: Record<ContractStatus, string> = { active: "กำลังผ่อน", completed: "ผ่อนครบ", closed: "ปิดสัญญา" };
 
+export { COLLECTION_LABEL, STATUS_PANEL_LABEL, type CollectionStatus } from "./contract-labels";
+import type { CollectionStatus } from "./contract-labels";
+
 type Staff = { legacyId: number; name: string | null } | null;
 
 export type ContractDoc = {
   legacyId: number;
   productId?: import("mongodb").ObjectId | null;
+  customerId?: import("mongodb").ObjectId | null;
+  guarantorId?: import("mongodb").ObjectId | null;
   contractNumber: string;
   contractDate: Date | null;
   status: ContractStatus;
@@ -22,11 +27,14 @@ export type ContractDoc = {
   product: { name: string | null; category: string | null; model: string | null; serialNumber: string | null };
   plan: {
     total: number | null; downPayment: number | null; remaining: number | null; installmentAmount: number | null; periods: number | null;
-    startDate: Date | null; endDate: Date | null;
+    startDate: Date | null; endDate: Date | null; collectionDate?: Date | null; dueDate?: Date | null;
   };
   staff: { salesperson: Staff; inspector: Staff; collector: Staff };
   ledger?: { paidTotal: number; paidCount: number; pendingCount: number; installmentCount: number; balanceCalc: number; lastPaidAt: Date | null; nextDueAt: Date | null };
   dataIssues: string[];
+  collectionStatus?: CollectionStatus;
+  /** ส่วนลด — บันทึกไว้เป็นข้อมูลอย่างเดียว ไม่ไปหักยอดค้าง */
+  discount?: { enabled: boolean; amount: number | null } | null;
   deletedAt?: Date | null;
 };
 

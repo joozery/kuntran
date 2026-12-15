@@ -1,0 +1,52 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { Save } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { Input } from "@/components/ui/field";
+import { useModal } from "@/components/providers/modal-provider";
+import { updateContractStatus } from "@/app/(admin)/contracts/actions";
+import { COLLECTION_LABEL, STATUS_PANEL_LABEL, type CollectionStatus } from "@/lib/contract-labels";
+import type { ContractStatus } from "@/lib/contracts";
+
+const opts = <T extends string>(m: Record<T, string>) => (Object.keys(m) as T[]).map((v) => ({ value: v, label: m[v] }));
+const row = "flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3";
+const lab = "text-sm font-medium sm:w-28 sm:shrink-0";
+
+export function StatusPanel({ id, status, collectionStatus, discount }: {
+  id: number; status: ContractStatus; collectionStatus: CollectionStatus; discount: { enabled: boolean; amount: number | null } | null;
+}) {
+  const modal = useModal();
+  const router = useRouter();
+  const [busy, setBusy] = React.useState(false);
+  const [hasDiscount, setHasDiscount] = React.useState(discount?.enabled ? "yes" : "no");
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    setBusy(true);
+    const res = await updateContractStatus(id, fd);
+    setBusy(false);
+    if (!res.ok) return void (await modal.error({ title: "บันทึกไม่สำเร็จ", description: res.error }));
+    await modal.success("บันทึกสถานะแล้ว");
+    router.refresh();
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-3">
+      <div className={row}><span className={lab}>สถานะสัญญา :</span>
+        <div className="flex-1"><Select name="status" defaultValue={status} options={opts(STATUS_PANEL_LABEL)} /></div></div>
+      <div className={row}><span className={lab}>สถานะติดตาม :</span>
+        <div className="flex-1"><Select name="collectionStatus" defaultValue={collectionStatus} options={opts(COLLECTION_LABEL)} /></div></div>
+      <div className={row}><span className={lab}>ส่วนลด :</span>
+        <div className="flex-1"><Select name="discount" value={hasDiscount} onValueChange={setHasDiscount} options={[{ value: "no", label: "ไม่มีส่วนลด" }, { value: "yes", label: "ส่วนลด" }]} /></div></div>
+      {hasDiscount === "yes" && (
+        <div className={row}><span className={lab}>จำนวนส่วนลด :</span>
+          <div className="flex-1"><Input name="discountAmount" type="number" min={0} step="0.01" required defaultValue={discount?.amount ?? ""} placeholder="บาท" /></div></div>
+      )}
+      <Button type="submit" className="w-full" disabled={busy}><Save className="size-4" />{busy ? "กำลังบันทึก..." : "บันทึกสถานะ"}</Button>
+    </form>
+  );
+}

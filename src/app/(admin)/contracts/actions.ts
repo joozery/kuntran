@@ -6,7 +6,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { MANAGERS, requireUser } from "@/lib/auth";
 import { bangkokDate, daysInMonth, nextIds, recomputeLedger } from "@/lib/ledger";
-import type { ContractDoc, ContractStatus } from "@/lib/contracts";
+import type { CollectionStatus, ContractDoc, ContractStatus } from "@/lib/contracts";
 import { resolveStaff } from "@/lib/staff-resolve";
 
 // Server Action ถูกเรียกผ่าน POST ตรงๆ ได้ ไม่ได้ผ่านแค่ปุ่มใน UI — จึงตรวจสิทธิ์ในทุก action
@@ -73,6 +73,31 @@ export async function updateContract(legacyId: number, formData: FormData) {
   }
   revalidatePath("/contracts");
   redirect(`/contracts/${legacyId}`);
+}
+
+const COLLECTION: CollectionStatus[] = ["normal", "urgent", "returned"];
+
+/** จัดการสถานะจากหน้าตารางผ่อนชำระ: สถานะสัญญา / สถานะติดตาม / ส่วนลด */
+export async function updateContractStatus(legacyId: number, formData: FormData): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireUser();
+  const status = text(formData.get("status")) as ContractStatus | null;
+  const collection = text(formData.get("collectionStatus")) as CollectionStatus | null;
+  const hasDiscount = formData.get("discount") === "yes";
+  if (!status || !STATUSES.includes(status)) return { ok: false, error: "สถานะสัญญาไม่ถูกต้อง" };
+  if (!collection || !COLLECTION.includes(collection)) return { ok: false, error: "สถานะการติดตามไม่ถูกต้อง" };
+  const amount = hasDiscount ? money(formData.get("discountAmount")) : null;
+  if (hasDiscount && (amount === null || amount <= 0)) return { ok: false, error: "กรอกจำนวนเงินส่วนลดให้ถูกต้อง" };
+
+  const db = await getDb();
+  const r = await db.collection("contracts").updateOne(
+    { legacyId, deletedAt: null },
+    { $set: { status, collectionStatus: collection, discount: { enabled: hasDiscount, amount }, updatedAt: new Date() } },
+  );
+  if (!r.matchedCount) return { ok: false, error: "ไม่พบสัญญา" };
+  revalidatePath("/contracts");
+  revalidatePath(`/contracts/${legacyId}`);
+  revalidatePath(`/contracts/${legacyId}/schedule`);
+  return { ok: true };
 }
 
 /** ลบแบบ soft delete: ซ่อนจากระบบแต่ข้อมูล (และรายการชำระ) ยังอยู่ กู้คืนได้ */

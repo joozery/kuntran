@@ -2,11 +2,13 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowLeft, FileText } from "lucide-react";
+import { ArrowLeft, FileText, Phone, MapPin, IdCard, User, ShieldCheck, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { getContract, STATUS_LABEL } from "@/lib/contracts";
+import { getParties, type Party } from "@/lib/contract-parties";
+import { StatusPanel } from "@/components/contracts/status-panel";
 import { RecordPaymentButton } from "@/components/contracts/record-payment-button";
 
 export const metadata = { title: "ตารางผ่อนชำระ | Kuntran Admin" };
@@ -14,6 +16,36 @@ export const metadata = { title: "ตารางผ่อนชำระ | Kunt
 const baht = (n: number | null | undefined) => `฿${new Intl.NumberFormat("th-TH").format(n ?? 0)}`;
 const fmt = (d: Date | null | undefined) => (d ? d.toLocaleDateString("th-TH", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" }) : "-");
 const cell = "border border-ink/25 px-3 py-2";
+
+const fmtId = (v: string | null) => (v && /^\d{13}$/.test(v) ? `${v[0]}-${v.slice(1, 5)}-${v.slice(5, 10)}-${v.slice(10, 12)}-${v[12]}` : v || "-");
+
+function Line({ icon: Icon, children }: { icon: typeof Phone; children: React.ReactNode }) {
+  return <li className="flex gap-2"><Icon className="mt-0.5 size-4 shrink-0 text-muted" /><span className="min-w-0 break-words">{children}</span></li>;
+}
+
+function PartyCard({ title, icon: Icon, tone, p, href }: { title: string; icon: typeof User; tone: string; p: Party | null; href?: string }) {
+  return (
+    <Card className="space-y-3">
+      <div className="flex items-center gap-2">
+        <span className={cn("grid size-8 place-items-center rounded-full", tone)}><Icon className="size-4" /></span>
+        <h3 className="font-semibold">{title}</h3>
+      </div>
+      {!p ? <p className="text-sm text-muted">ไม่มีข้อมูล</p> : (
+        <>
+          <div>
+            {href ? <Link href={href} className="text-lg font-bold hover:underline">{p.name}</Link> : <p className="text-lg font-bold">{p.name}</p>}
+            <p className="text-sm text-muted">ชื่อเล่น: {p.nickname || "-"}{p.age ? ` · อายุ ${p.age} ปี` : ""}</p>
+          </div>
+          <ul className="space-y-1.5 text-sm">
+            <Line icon={IdCard}>{fmtId(p.idCard)}</Line>
+            <Line icon={Phone}>{p.phones.length ? p.phones.join(" · ") : "-"}</Line>
+            <Line icon={MapPin}>{p.address || "-"}</Line>
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
 
 async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedule">["params"] }) {
   const id = Number((await params).id);
@@ -24,6 +56,8 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
   const { doc: c, payments } = data;
   const l = c.ledger;
   const today = new Date();
+  const { buyer, guarantor } = await getParties(c);
+  const collectionDate = c.plan?.collectionDate ?? c.plan?.dueDate ?? null;
 
   const paid = payments.filter((p) => p.status === "paid");
   const pending = payments.filter((p) => p.status !== "paid");
@@ -84,12 +118,31 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
         {nOverdue > 0 && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-600">ค้างชำระ {nOverdue} งวด</p>}
       </Card>
 
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <PartyCard title="ข้อมูลผู้ซื้อ" icon={User} tone="bg-sky-100 text-sky-700" p={buyer} href={buyer?.id ? `/customers/${buyer.id}` : undefined} />
+        <PartyCard title="ข้อมูลผู้ค้ำประกัน" icon={ShieldCheck} tone="bg-amber-100 text-amber-700" p={guarantor} href={guarantor?.id ? `/customers/${guarantor.id}` : undefined} />
+        <Card className="space-y-3 lg:col-span-2 xl:col-span-1">
+          <div className="flex items-center gap-2">
+            <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-emerald-700"><Package className="size-4" /></span>
+            <h3 className="font-semibold">รายละเอียดสัญญา</h3>
+          </div>
+          <p className="font-medium">{c.product?.name ?? "-"}{c.product?.model ? <span className="font-normal text-muted"> · รุ่น {c.product.model}</span> : null}</p>
+          {c.product?.serialNumber && <p className="text-xs text-muted">S/N {c.product.serialNumber}</p>}
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt className="text-muted">ราคารวม</dt><dd className="text-right font-medium">{baht(c.plan?.total)}</dd>
+            <dt className="text-muted">ดาวน์</dt><dd className="text-right font-medium">{baht(c.plan?.downPayment)}</dd>
+            <dt className="text-muted">ผ่อน</dt><dd className="text-right font-medium">{baht(c.plan?.installmentAmount)} × {c.plan?.periods ?? 0} เดือน</dd>
+            <dt className="text-muted">คนขาย</dt><dd className="text-right">{c.staff?.salesperson?.name ?? "-"}</dd>
+            <dt className="text-muted">เช็คเกอร์</dt><dd className="text-right">{c.staff?.inspector?.name ?? "-"}</dd>
+            <dt className="text-muted">พนักงานเก็บเงิน</dt><dd className="text-right">{c.staff?.collector?.name ?? c.line ?? "-"}</dd>
+            <dt className="text-muted">วันที่นัดเก็บ</dt><dd className="text-right">{fmt(collectionDate)}</dd>
+          </dl>
+        </Card>
+      </div>
+
       <Card>
-        <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          <div><dt className="text-xs text-muted">ผู้ซื้อ</dt><dd className="font-medium">{c.customer?.fullName ?? "-"}</dd><dd className="text-muted">{c.customer?.phone ?? ""}</dd></div>
-          <div><dt className="text-xs text-muted">ผู้ค้ำประกัน</dt><dd className="font-medium">{c.guarantor?.fullName ?? "ไม่มี"}</dd><dd className="text-muted">{c.guarantor?.phone ?? ""}</dd></div>
-          <div className="sm:col-span-2"><dt className="text-xs text-muted">สินค้า</dt><dd className="font-medium">{c.product?.name ?? "-"}</dd></div>
-        </dl>
+        <h3 className="mb-3 font-semibold">จัดการสถานะ</h3>
+        <div className="max-w-xl"><StatusPanel id={id} status={c.status} collectionStatus={c.collectionStatus ?? "normal"} discount={c.discount ?? null} /></div>
       </Card>
 
       <div className="grid grid-cols-3 gap-2 md:grid-cols-3 md:gap-3 xl:grid-cols-6">
