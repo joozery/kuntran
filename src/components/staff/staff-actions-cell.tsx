@@ -13,7 +13,9 @@ import { deleteStaff, updateStaff } from "@/app/(admin)/staff-actions";
 
 type P = { id: number; name: string; phone: string; active: boolean; contracts: number };
 
-const pill = "inline-flex h-8 items-center gap-1 rounded-full border border-line bg-white px-3 text-xs font-medium hover:bg-canvas";
+const pill = "inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-medium text-white shadow-sm transition active:scale-95";
+// แต่ละปุ่มมีสีของตัวเอง: รายงาน=น้ำเงิน, ลูกค้า=เขียว, แก้ไข=เหลืองส้ม, ลบ=แดง
+const tone = { report: "bg-blue-600 hover:bg-blue-700", customers: "bg-emerald-600 hover:bg-emerald-700", edit: "bg-amber-500 hover:bg-amber-600", del: "bg-red-600 hover:bg-red-700" } as const;
 
 /** ปุ่มจัดการของเช็คเกอร์แต่ละคน: รายงานค่างวด · ลูกค้า · แก้ไข · ลบ */
 export function CheckerActions({ p }: { p: P }) {
@@ -44,10 +46,10 @@ export function CheckerActions({ p }: { p: P }) {
   return (
     <>
       <div className="flex flex-wrap justify-end gap-1.5">
-        <Link href={`/checkers/${p.id}/report`} className={pill}><FileBarChart className="size-3.5" />รายงานค่างวด</Link>
-        <Link href={`/checker-customers?checker=${p.id}`} className={pill}><Users className="size-3.5" />ลูกค้า</Link>
-        <button type="button" onClick={() => setOpen(true)} className={pill}><Pencil className="size-3.5" />แก้ไข</button>
-        <button type="button" onClick={remove} className={`${pill} text-red-600`}><Trash2 className="size-3.5" />ลบ</button>
+        <Link href={`/checkers/${p.id}/report`} className={`${pill} ${tone.report}`}><FileBarChart className="size-3.5" />รายงานค่างวด</Link>
+        <Link href={`/checker-customers?checker=${p.id}`} className={`${pill} ${tone.customers}`}><Users className="size-3.5" />ลูกค้า</Link>
+        <button type="button" onClick={() => setOpen(true)} className={`${pill} ${tone.edit}`}><Pencil className="size-3.5" />แก้ไข</button>
+        <button type="button" onClick={remove} className={`${pill} ${tone.del}`}><Trash2 className="size-3.5" />ลบ</button>
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
