@@ -178,11 +178,28 @@ for (const c of contractDocs) {
     mine.forEach((p) => { p.seq -= 1; });
     mine[0].notes = "เงินดาวน์ (งวดที่ 0)";
   }
+  // กลุ่ม 2 (เหมือน scripts/fix-down-payment-2.mjs): แถวงวด 1 ที่จ่ายในวันทำสัญญาเป็นตัวแทนของดาวน์ — เฉพาะสัญญากำลังผ่อน
+  {
+    const sumRows = mine.reduce((x, p) => x + p.amount, 0);
+    const dayN = (d) => Math.round(d.getTime() / 864e5);
+    const p1 = mine[0];
+    if (c.status === "active" && down > 0 && !mine.some((p) => p.seq === 0) && mine.length === c.plan.periods && Math.abs(sumRows - ((c.plan.total ?? 0) - down)) < 1 && p1?.status === "paid" && p1.dueDate && c.contractDate
+        && (Math.abs(dayN(p1.dueDate) - dayN(c.contractDate)) <= 3 || (p1.paidAt && Math.abs(dayN(p1.paidAt) - dayN(c.contractDate)) <= 3)) && mine.every((p, i) => p.seq === i + 1)) {
+      const lastDue = mine[mine.length - 1].dueDate;
+      const t = new Date(lastDue.getTime() + 7 * 3600_000), mm = t.getUTCMonth() + 1, yy = t.getUTCFullYear() + Math.floor(mm / 12), mo = mm % 12;
+      const dueDate = new Date(Date.UTC(yy, mo, Math.min(t.getUTCDate(), new Date(Date.UTC(yy, mo + 1, 0)).getUTCDate()), -7));
+      mine.forEach((p) => { p.seq -= 1; });
+      mine[0].amount = down; mine[0].notes = "เงินดาวน์ (งวดที่ 0)";
+      const extra = { _id: new ObjectId(), legacyId: null, contractId: c._id, contractNumber: c.contractNumber, seq: mine.length, amount: c.plan.installmentAmount ?? 0, status: "pending", dueDate, paidAt: null, notes: `งวดที่ ${mine.length}`, receiptNumber: null, checker: null, dataIssues: [], createdAt: now };
+      payments.push(extra); mine.push(extra); extra.needsId = true;
+      nextDueAt = nextDueAt && nextDueAt < dueDate ? nextDueAt : dueDate;
+    }
+  }
   const inst = mine.filter((p) => p.seq !== 0);
   paidTotal = inst.filter((p) => p.status === "paid").reduce((x, p) => x + p.amount, 0);
   c.ledger = { paidTotal: round2(paidTotal), paidCount: inst.filter((p) => p.status === "paid").length, pendingCount: inst.filter((p) => p.status !== "paid").length, installmentCount: inst.length, scheduledTotal: round2(inst.reduce((x, p) => x + p.amount, 0)), lastPaidAt, nextDueAt, balanceCalc: round2((c.plan.total ?? 0) - (c.plan.downPayment ?? 0) - paidTotal) };
 }
-const dupPay = (await payCol.distinct("legacyId", { legacyId: { $in: payments.map((p) => p.legacyId) } })).length;
+const dupPay = (await payCol.distinct("legacyId", { legacyId: { $in: payments.map((p) => p.legacyId).filter((x) => x !== null) } })).length;
 console.log(`    ตารางงวดที่จะเพิ่ม ${payments.length} งวด (ซ้ำกับที่มีอยู่ ${dupPay})`);
 
 // ---------- 3) สถานะที่ระบบเดิมเปลี่ยน ----------
@@ -199,6 +216,11 @@ const strip = ({ _fill, ...d }) => d;
 if (toInsertCust.length) await cuCol.insertMany(toInsertCust.map(strip));
 for (const c of liveCust) if (c._fill && Object.keys(c._fill).length) await cuCol.updateOne({ _id: c._id }, { $set: { ...c._fill, updatedAt: now } });
 if (contractDocs.length) await ctCol.insertMany(contractDocs);
+{
+  // งวดที่เติมเอง (กลุ่ม 2) ยังไม่มี legacyId — ขอเลขต่อจากสูงสุดของทั้งฐานข้อมูลและที่กำลังเพิ่ม
+  let top = Math.max((await payCol.find({}, { projection: { legacyId: 1 } }).sort({ legacyId: -1 }).limit(1).toArray())[0]?.legacyId ?? 0, ...payments.map((p) => p.legacyId ?? 0));
+  for (const p of payments) if (p.legacyId === null) { p.legacyId = ++top; delete p.needsId; }
+}
 if (payments.length) await payCol.insertMany(payments);
 for (const r of statusChanges) await ctCol.updateOne({ legacyId: r.id, status: "active" }, { $set: { status: r.status, updatedAt: now } });
 // ให้ตัวนับเลขของแอปตามทัน
