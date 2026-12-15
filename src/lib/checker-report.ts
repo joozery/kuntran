@@ -13,7 +13,7 @@ export type ReportRow = {
   key: string; dueDate: Date | null; paidAt: Date | null; seq: number; amount: number; collected: number; receipt: string | null; status: ReportStatus;
   contractId: number; contractNumber: string; customer: string; balance: number; slipId: string | null;
   /** นับเพียว น้ำเงิน: 1 เมื่อเก็บเงินได้แล้ว */ countBlue: number;
-  /** P ดำ: ยังเก็บไม่ได้ */ pBlack: boolean;
+  /** P ดำ: ถึงเดือนนั้นแล้วแต่ยังเก็บไม่ได้ */ pBlack: boolean;
   /** P น้ำเงิน: 1 เมื่อถึงเดือนนั้นแล้ว (เดือนปัจจุบันหรือที่ผ่านมา) */ pBlue: number;
 };
 
@@ -29,13 +29,30 @@ export function parseMonth(raw: string) {
   return { y, mo, from: bangkokDate(y, mo, 1), to: bangkokDate(y, mo + 1, 1), value: `${y}-${String(mo + 1).padStart(2, "0")}` };
 }
 
+/** ปีที่ควรให้เลือก (ค.ศ.): จากวันทำสัญญาแรกถึงวันครบสัญญาสุดท้ายของสัญญาที่เช็คเกอร์ดูแล — คำนวณจากสัญญาที่โหลดอยู่แล้ว ไม่ต้องสแกนงวดทั้งหมด */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function yearsOf(contracts: Record<string, any>[]) {
+  const yr = (d: Date) => new Date(d.getTime() + 7 * 3600_000).getUTCFullYear();
+  const nowY = new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
+  let lo = nowY, hi = nowY;
+  for (const c of contracts) {
+    if (c.contractDate) lo = Math.min(lo, yr(c.contractDate));
+    const e = c.plan?.endDate ?? c.contractDate;
+    if (e) hi = Math.max(hi, yr(e));
+  }
+  return Array.from({ length: hi - lo + 1 }, (_, i) => hi - i);
+}
+
 async function loadChecker(checkerId: number) {
   await connection();
   await requirePageUser();
   const db = await getDb();
-  const person = await db.collection("staff").findOne({ source: "checker", legacyId: checkerId, deletedAt: null }, { projection: { fullName: 1 } });
+  // ชื่อเช็คเกอร์กับสัญญาของเขาไม่ขึ้นต่อกัน → ยิงพร้อมกัน
+  const [person, contracts] = await Promise.all([
+    db.collection("staff").findOne({ source: "checker", legacyId: checkerId, deletedAt: null }, { projection: { fullName: 1 } }),
+    db.collection("contracts").find({ deletedAt: null, "staff.inspector.legacyId": checkerId }, { projection: { legacyId: 1, contractNumber: 1, "customer.fullName": 1, "ledger.balanceCalc": 1, contractDate: 1, "plan.endDate": 1 } }).toArray(),
+  ]);
   if (!person) return null;
-  const contracts = await db.collection("contracts").find({ deletedAt: null, "staff.inspector.legacyId": checkerId }, { projection: { legacyId: 1, contractNumber: 1, "customer.fullName": 1, "ledger.balanceCalc": 1 } }).toArray();
   return { db, name: person.fullName as string, contracts, ids: contracts.map((c) => c._id as ObjectId) };
 }
 
@@ -46,11 +63,8 @@ export async function getCheckerMonths(checkerId: number, year: number | null) {
   const { db, contracts, ids } = ctx;
   const pay = db.collection("payments");
   const base = { contractId: { $in: ids }, seq: { $gt: 0 }, dueDate: { $ne: null } };
-  const span = (await pay.aggregate<{ lo: Date; hi: Date }>([{ $match: base }, { $group: { _id: null, lo: { $min: "$dueDate" }, hi: { $max: "$dueDate" } } }]).toArray())[0];
-  const yr = (d: Date) => new Date(d.getTime() + 7 * 3600_000).getUTCFullYear();
+  const years = yearsOf(contracts);
   const nowY = bkkNow().getUTCFullYear();
-  const years: number[] = [];
-  if (span) for (let y = yr(span.hi); y >= yr(span.lo); y--) years.push(y);
   const y = year && years.includes(year) ? year : years.includes(nowY) ? nowY : (years[0] ?? nowY);
 
   const balance = new Map(contracts.map((c) => [String(c._id), c.ledger?.balanceCalc ?? 0]));
@@ -96,7 +110,7 @@ export async function getCheckerMonth(checkerId: number, ym: string, q: string, 
       key: String(p.legacyId), dueDate: p.dueDate, paidAt: p.paidAt ?? null, seq: p.seq, amount: p.amount ?? 0, collected: paid ? (p.amount ?? 0) : 0, receipt: p.receiptNumber ?? null,
       status: paid ? "paid" : p.dueDate && p.dueDate < today ? "overdue" : "pending",
       contractId: c.legacyId, contractNumber: c.contractNumber, customer: c.customer?.fullName ?? "-", balance: c.ledger?.balanceCalc ?? 0, slipId: p.slipId ?? null,
-      countBlue: paid ? 1 : 0, pBlack: !paid, pBlue: reached ? 1 : 0,
+      countBlue: paid ? 1 : 0, pBlack: reached && !paid, pBlue: reached ? 1 : 0,
     });
   }
   const cset = (f: (x: ReportRow) => boolean) => new Set(rows.filter(f).map((x) => x.contractId));
@@ -110,5 +124,5 @@ export async function getCheckerMonth(checkerId: number, ym: string, q: string, 
   };
   const pages = Math.max(1, Math.ceil(rows.length / REPORT_PAGE_SIZE));
   const pg = Math.min(Math.max(1, page), pages);
-  return { name: ctx.name, y: r.y, mo: r.mo, value: r.value, summary, total: rows.length, pages, page: pg, offset: (pg - 1) * REPORT_PAGE_SIZE, rows: rows.slice((pg - 1) * REPORT_PAGE_SIZE, pg * REPORT_PAGE_SIZE) };
+  return { name: ctx.name, y: r.y, mo: r.mo, value: r.value, years: [...new Set([...yearsOf(contracts), r.y])].sort((a, b) => b - a), summary, total: rows.length, pages, page: pg, offset: (pg - 1) * REPORT_PAGE_SIZE, rows: rows.slice((pg - 1) * REPORT_PAGE_SIZE, pg * REPORT_PAGE_SIZE) };
 }
