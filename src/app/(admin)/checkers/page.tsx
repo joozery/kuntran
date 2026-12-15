@@ -5,7 +5,7 @@ import { listStaff } from "@/lib/staff";
 export const metadata = { title: "เช็คเกอร์ | Kuntran Admin" };
 
 async function Content() {
-  return <StaffList title="เช็คเกอร์" desc="สถิติจากสัญญาที่แต่ละคนเป็นผู้ตรวจสอบ" salesLabel="ยอดสัญญาที่ตรวจ" rows={await listStaff("checker")} />;
+  return <StaffList title="เช็คเกอร์" desc="สถิติจากสัญญาที่แต่ละคนเป็นผู้ตรวจสอบ" salesLabel="ยอดสัญญาที่ตรวจ" rows={await listStaff("checker")} checkerActions />;
 }
 
 export default function Page() {

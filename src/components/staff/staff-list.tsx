@@ -6,11 +6,12 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
 import { baht } from "@/lib/format";
 import type { StaffRow } from "@/lib/staff";
+import { CheckerActions } from "./staff-actions-cell";
 
-type Props = { title: string; desc: string; rows: StaffRow[]; salesLabel: string };
+type Props = { title: string; desc: string; rows: StaffRow[]; salesLabel: string; checkerActions?: boolean };
 const n = (v: number) => v.toLocaleString("en-US");
 
-export function StaffList({ title, desc, rows, salesLabel }: Props) {
+export function StaffList({ title, desc, rows, salesLabel, checkerActions }: Props) {
   const [q, setQ] = React.useState("");
   const [tab, setTab] = React.useState<"all" | "working" | "idle">("all");
   const term = q.trim().toLowerCase();
@@ -78,6 +79,7 @@ export function StaffList({ title, desc, rows, salesLabel }: Props) {
                   <div className={`rounded-xl p-2 ${r.overdue ? "bg-red-50" : "bg-canvas"}`}><dt className="text-[11px] text-muted">ค้างชำระ</dt><dd className={`font-semibold ${r.overdue ? "text-red-600" : ""}`}>{n(r.overdue)}</dd></div>
                 </dl>
                 <p className="mt-2 flex justify-between text-xs text-muted"><span>{salesLabel} {baht(r.salesTotal)}</span><span>ยอดคงเหลือ {baht(r.outstanding)}</span></p>
+                {checkerActions && <div className="mt-3 border-t border-line pt-3"><CheckerActions p={r} /></div>}
               </li>
             ))}
           </ul>
@@ -86,7 +88,7 @@ export function StaffList({ title, desc, rows, salesLabel }: Props) {
           <Card className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="text-xs text-muted">
-                <tr>{["ชื่อ", "เบอร์โทร", "สัญญาทั้งหมด", "กำลังผ่อน", "ค้างชำระ", salesLabel, "ยอดคงเหลือ"].map((h, i) => <th key={h} className={`py-2 font-medium ${i >= 2 ? "text-right" : ""}`}>{h}</th>)}</tr>
+                <tr>{["ชื่อ", "เบอร์โทร", "สัญญาทั้งหมด", "กำลังผ่อน", "ค้างชำระ", salesLabel, "ยอดคงเหลือ", ...(checkerActions ? ["จัดการ"] : [])].map((h, i) => <th key={h} className={`py-2 font-medium ${i >= 2 ? "text-right" : ""}`}>{h}</th>)}</tr>
               </thead>
               <tbody>
                 {shown.map((r) => (
@@ -98,6 +100,7 @@ export function StaffList({ title, desc, rows, salesLabel }: Props) {
                     <td className={`py-3 text-right ${r.overdue ? "font-medium text-red-600" : ""}`}>{n(r.overdue)}</td>
                     <td className="py-3 text-right">{baht(r.salesTotal)}</td>
                     <td className="py-3 text-right">{baht(r.outstanding)}</td>
+                    {checkerActions && <td className="py-3 pl-4"><CheckerActions p={r} /></td>}
                   </tr>
                 ))}
               </tbody>
