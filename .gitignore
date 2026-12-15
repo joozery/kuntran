@@ -42,3 +42,6 @@ next-env.d.ts
 
 # backups contain personal data (id cards) - never commit
 /backups/
+
+# ภาพตัวอย่างหน้าจอที่ผู้ใช้ส่งมา (มีข้อมูลลูกค้า) — ห้ามขึ้น git / เซิร์ฟเวอร์
+/public/exam/ภาพถ่ายหน้าจอ*
