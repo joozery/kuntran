@@ -264,9 +264,11 @@ export async function recordPayment(contractLegacyId: number, formData?: FormDat
     const amount = formData && text(formData.get("amount")) !== null ? money(formData.get("amount")) : undefined;
     if (amount !== undefined && (amount === null || amount <= 0)) throw new Error("จำนวนเงินไม่ถูกต้อง");
     const collector = formData ? await resolveStaff(db, "collector", formData.get("collector")) : null;
+    const slipRaw = formData ? text(formData.get("slipId"), 40) : null;
+    if (slipRaw && (!ObjectId.isValid(slipRaw) || !(await db.collection("slips").findOne({ _id: new ObjectId(slipRaw) }, { projection: { _id: 1 } })))) throw new Error("ไม่พบไฟล์สลีปที่แนบ");
     const next = await db.collection("payments").findOneAndUpdate(
       { contractId: c._id, status: "pending" },
-      { $set: { status: "paid", paidAt, ...(receipt ? { receiptNumber: receipt } : {}), ...(amount !== undefined ? { amount } : {}), ...(collector ? { collector } : {}) } },
+      { $set: { status: "paid", paidAt, ...(receipt ? { receiptNumber: receipt } : {}), ...(amount !== undefined ? { amount } : {}), ...(collector ? { collector } : {}), ...(slipRaw ? { slipId: slipRaw } : {}) } },
       { sort: { seq: 1 }, returnDocument: "after" },
     );
     if (!next) throw new Error("ไม่มีงวดที่ค้างชำระแล้ว");

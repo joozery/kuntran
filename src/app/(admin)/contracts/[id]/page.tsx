@@ -112,7 +112,7 @@ async function Detail({ params }: { params: PageProps<"/contracts/[id]">["params
                     </span>
                   </td>
                   <td className="px-3 py-2 text-muted">{fmt(p.paidAt)}</td>
-                  <td className="px-3 py-2 text-muted">{p.receiptNumber ?? "-"}</td>
+                  <td className="px-3 py-2 text-muted">{p.receiptNumber ?? "-"}{p.slipId && <> · <a href={`/api/slips/${p.slipId}`} target="_blank" rel="noreferrer" className="font-medium text-sky-700 underline">สลีป</a></>}</td>
                 </tr>
               ))}
             </tbody>

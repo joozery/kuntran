@@ -170,7 +170,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold tabular-nums">{baht(p.amount)}</p>
                     <p className={cn("text-xs", late ? "font-medium text-red-600" : "text-muted")}>ครบกำหนด {fmt(p.dueDate)}</p>
-                    {done && <p className="truncate text-xs text-muted">จ่ายเมื่อ {fmt(p.paidAt)}{p.receiptNumber ? ` · ใบเสร็จ ${p.receiptNumber}` : ""}</p>}
+                    {done && <p className="truncate text-xs text-muted">จ่ายเมื่อ {fmt(p.paidAt)}{p.receiptNumber ? ` · ใบเสร็จ ${p.receiptNumber}` : ""}{p.slipId && <> · <a href={`/api/slips/${p.slipId}`} target="_blank" rel="noreferrer" className="font-medium text-sky-700 underline">ดูสลีป</a></>}</p>}
                   </div>
                   <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", done ? "bg-brand-soft text-emerald-800" : late ? "bg-red-100 text-red-700" : "bg-white text-muted")}>
                     {done ? "ชำระแล้ว" : late ? "เกินกำหนด" : "รอชำระ"}
@@ -183,7 +183,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
           <div className="hidden overflow-x-auto rounded-xl border border-ink/25 md:block">
             <table className="w-full min-w-[640px] border-collapse text-left text-sm">
               <thead className="bg-canvas text-xs text-ink/70">
-                <tr>{["งวดที่", "ครบกำหนด", "จำนวนเงิน", "สถานะ", "วันที่ชำระ", "เลขที่ใบเสร็จ"].map((h) => <th key={h} className={cn(cell, "font-medium")}>{h}</th>)}</tr>
+                <tr>{["งวดที่", "ครบกำหนด", "จำนวนเงิน", "สถานะ", "วันที่ชำระ", "เลขที่ใบเสร็จ", "สลีป"].map((h) => <th key={h} className={cn(cell, "font-medium")}>{h}</th>)}</tr>
               </thead>
               <tbody>
                 {payments.map((p) => {
@@ -200,6 +200,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
                       </td>
                       <td className={cn(cell, "text-muted")}>{fmt(p.paidAt)}</td>
                       <td className={cn(cell, "text-muted")}>{p.receiptNumber ?? "-"}</td>
+                      <td className={cn(cell, "text-center")}>{p.slipId ? <a href={`/api/slips/${p.slipId}`} target="_blank" rel="noreferrer" className="font-medium text-sky-700 underline">ดูสลีป</a> : <span className="text-muted">-</span>}</td>
                     </tr>
                   );
                 })}
@@ -208,7 +209,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
                 <tr>
                   <td className={cn(cell, "text-center")} colSpan={2}>รวม</td>
                   <td className={cn(cell, "text-right tabular-nums")}>{baht(sum(payments))}</td>
-                  <td className={cell} colSpan={3}>ชำระแล้ว {baht(sum(paid))} · คงเหลือ {baht(sum(pending))}</td>
+                  <td className={cell} colSpan={4}>ชำระแล้ว {baht(sum(paid))} · คงเหลือ {baht(sum(pending))}</td>
                 </tr>
               </tfoot>
             </table>

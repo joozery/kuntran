@@ -130,8 +130,8 @@ export async function getContract(id: number) {
   const doc = await db.collection<ContractDoc>("contracts").findOne({ legacyId: id, ...notDeleted }, { projection: { _id: 0 } });
   if (!doc) return null;
   const payments = await db
-    .collection<{ legacyId: number; seq: number; amount: number; status: "paid" | "pending"; dueDate: Date | null; paidAt: Date | null; receiptNumber: string | null }>("payments")
-    .find({ contractNumber: doc.contractNumber }, { projection: { _id: 0, legacyId: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, receiptNumber: 1 } })
+    .collection<{ legacyId: number; seq: number; amount: number; status: "paid" | "pending"; dueDate: Date | null; paidAt: Date | null; receiptNumber: string | null; slipId?: string | null }>("payments")
+    .find({ contractNumber: doc.contractNumber }, { projection: { _id: 0, legacyId: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, receiptNumber: 1, slipId: 1 } })
     .sort({ seq: 1 })
     .toArray();
   return { doc, payments };

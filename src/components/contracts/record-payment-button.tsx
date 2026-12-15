@@ -25,9 +25,22 @@ export function RecordPaymentButton({ id, contractNumber, amount, collectors = [
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    const form = new FormData(e.currentTarget);
+    const file = form.get("slip");
+    form.delete("slip"); // ไฟล์ไม่ส่งผ่าน Server Action (จำกัดขนาดตัว body) — อัปโหลดแยกก่อนแล้วแนบเฉพาะ id
     setBusy(true);
-    const res = await recordPayment(id, fd);
+    if (file instanceof File && file.size > 0) {
+      const up = new FormData();
+      up.set("file", file);
+      const r = await fetch("/api/slips", { method: "POST", body: up }).catch(() => null);
+      const j = r ? ((await r.json().catch(() => null)) as { id?: string; error?: string } | null) : null;
+      if (!r?.ok || !j?.id) {
+        setBusy(false);
+        return void (await modal.error({ title: "อัปโหลดสลีปไม่สำเร็จ", description: j?.error ?? "เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง" }));
+      }
+      form.set("slipId", j.id);
+    }
+    const res = await recordPayment(id, form);
     setBusy(false);
     if (!res.ok) return void (await modal.error({ title: "บันทึกไม่สำเร็จ", description: res.error }));
     setOpen(false);
@@ -51,6 +64,10 @@ export function RecordPaymentButton({ id, contractNumber, amount, collectors = [
             <Field label="จำนวนเงิน" required><Input name="amount" type="number" min={0} step="0.01" inputMode="decimal" required defaultValue={amount} placeholder="จำนวนเงิน" /></Field>
             <Field label="พนักงานเก็บเงิน">
               <Select name="collector" options={collectors} defaultValue={defaultCollector} placeholder="เลือกพนักงานเก็บเงิน" />
+            </Field>
+            <Field label="แนบสลีป (ถ้ามี)">
+              <input name="slip" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="block w-full rounded-xl border border-line bg-white text-sm file:mr-3 file:h-11 file:cursor-pointer file:border-0 file:bg-canvas file:px-4 file:text-sm file:font-medium" />
+              <span className="text-xs text-muted">รูปภาพ (JPG, PNG, WebP) หรือ PDF ไม่เกิน 5 MB</span>
             </Field>
             <div className="flex justify-end gap-3 pt-1">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>ยกเลิก</Button>
