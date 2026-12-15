@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { getContract, STATUS_LABEL } from "@/lib/contracts";
+import { getStaffOptions } from "@/lib/staff";
 import { RecordPaymentButton } from "@/components/contracts/record-payment-button";
 
 const baht = (n: number | null | undefined) => `฿${new Intl.NumberFormat("th-TH").format(n ?? 0)}`;
@@ -28,6 +29,7 @@ async function Detail({ params }: { params: PageProps<"/contracts/[id]">["params
   if (!data) notFound();
   const { doc: c, payments } = data;
   const l = c.ledger;
+  const staff = await getStaffOptions();
 
   return (
     <div className="space-y-5">
@@ -40,7 +42,7 @@ async function Detail({ params }: { params: PageProps<"/contracts/[id]">["params
           </div>
         </div>
         <div className="flex gap-2">
-          {l && l.pendingCount > 0 && <RecordPaymentButton id={id} contractNumber={c.contractNumber} amount={c.plan?.installmentAmount ?? 0} />}
+          {l && l.pendingCount > 0 && <RecordPaymentButton id={id} contractNumber={c.contractNumber} amount={c.plan?.installmentAmount ?? 0} collectors={staff.collectors} defaultCollector={c.staff?.collector?.legacyId != null ? String(c.staff.collector.legacyId) : undefined} />}
           <Button asChild variant="outline"><Link href={`/contracts/${id}/edit`}><Pencil className="size-4" />แก้ไข</Link></Button>
         </div>
       </Card>

@@ -26,6 +26,11 @@ export function StatusPanel({ id, status, collectionStatus, discount }: {
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    const st = STATUS_PANEL_LABEL[fd.get("status") as ContractStatus];
+    const co = COLLECTION_LABEL[fd.get("collectionStatus") as CollectionStatus];
+    const disc = fd.get("discount") === "yes" ? `ส่วนลด ฿${new Intl.NumberFormat("th-TH").format(Number(fd.get("discountAmount")) || 0)}` : "ไม่มีส่วนลด";
+    const ok = await modal.confirm({ title: "ยืนยันการบันทึกสถานะ?", description: `${st} · ${co} · ${disc}`, confirmText: "บันทึก" });
+    if (!ok) return;
     setBusy(true);
     const res = await updateContractStatus(id, fd);
     setBusy(false);

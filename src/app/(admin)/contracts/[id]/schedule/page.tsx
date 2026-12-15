@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { getContract, STATUS_LABEL } from "@/lib/contracts";
 import { getParties, type Party } from "@/lib/contract-parties";
 import { StatusPanel } from "@/components/contracts/status-panel";
+import { getStaffOptions } from "@/lib/staff";
 import { RecordPaymentButton } from "@/components/contracts/record-payment-button";
 
 export const metadata = { title: "ตารางผ่อนชำระ | Kuntran Admin" };
@@ -55,6 +56,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
   await connection();
   const { doc: c, payments } = data;
   const l = c.ledger;
+  const staff = await getStaffOptions();
   const today = new Date();
   const { buyer, guarantor } = await getParties(c);
   const collectionDate = c.plan?.collectionDate ?? c.plan?.dueDate ?? null;
@@ -86,7 +88,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
           </div>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-2">
-          {l && l.pendingCount > 0 && <RecordPaymentButton id={id} contractNumber={c.contractNumber} amount={c.plan?.installmentAmount ?? 0} />}
+          {l && l.pendingCount > 0 && <RecordPaymentButton id={id} contractNumber={c.contractNumber} amount={c.plan?.installmentAmount ?? 0} collectors={staff.collectors} defaultCollector={c.staff?.collector?.legacyId != null ? String(c.staff.collector.legacyId) : undefined} />}
           <Button asChild variant="outline"><Link href={`/contracts/${id}`}><FileText className="size-4" />รายละเอียดสัญญา</Link></Button>
         </div>
       </div>
@@ -101,7 +103,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
           </div>
         </div>
         <div className="flex gap-2">
-          {l && l.pendingCount > 0 && <RecordPaymentButton id={id} contractNumber={c.contractNumber} amount={c.plan?.installmentAmount ?? 0} />}
+          {l && l.pendingCount > 0 && <RecordPaymentButton id={id} contractNumber={c.contractNumber} amount={c.plan?.installmentAmount ?? 0} collectors={staff.collectors} defaultCollector={c.staff?.collector?.legacyId != null ? String(c.staff.collector.legacyId) : undefined} />}
           <Button asChild variant="outline"><Link href={`/contracts/${id}`}><FileText className="size-4" />รายละเอียดสัญญา</Link></Button>
         </div>
       </Card>
