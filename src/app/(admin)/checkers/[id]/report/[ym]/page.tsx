@@ -99,7 +99,11 @@ async function Content({ params, searchParams }: { params: PageProps<"/checkers/
                       <td className={TD}>{r.customer}</td>
                       <td className={TD}>{dmy(r.dueDate)}</td>
                       <td className={TD}>{dmy(r.paidAt)}</td>
-                      {[0, 1, 2, 3, 4].map((k) => <td key={k} className={cn(TD, "text-center")}>{dash}</td>)}
+                      <td className={cn(TD, "text-center font-bold text-blue-700")}>{r.countBlue ? r.countBlue : dash}</td>
+                      <td className={cn(TD, "text-center")}>{dash}</td>
+                      <td className={cn(TD, "text-center font-bold")}>{r.pBlack ? "P" : dash}</td>
+                      <td className={cn(TD, "text-center")}>{dash}</td>
+                      <td className={cn(TD, "text-center font-bold text-blue-700")}>{r.pBlue ? r.pBlue : dash}</td>
                       <td className={cn(TD, "font-medium text-orange-600")}>{baht(r.amount)}</td>
                       <td className={cn(TD, "font-medium text-emerald-600")}>{baht(r.collected)}</td>
                       <td className={TD}><span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", TONE[r.status])}>{LABEL[r.status]}</span></td>
@@ -116,18 +120,21 @@ async function Content({ params, searchParams }: { params: PageProps<"/checkers/
 
       <Card className="p-0">
         <h3 className="border-b border-line px-5 py-4 text-lg font-bold">สรุปข้อมูล</h3>
-        <div className="grid gap-6 p-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-6 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div><p className="mb-2 font-bold">จำนวนการ์ด</p>
             <Row k="จำนวนการ์ดทั้งหมด:" v={`${num(s.contracts)} ใบ`} /><Row k="เก็บได้แล้ว:" v={`${num(s.contractsPaid)} ใบ`} tone="text-emerald-600" />
             <Row k="รอชำระ:" v={`${num(s.contractsPending)} ใบ`} /><Row k="เกินกำหนด:" v={`${num(s.contractsOverdue)} ใบ`} tone="text-red-600" /></div>
           <div><p className="mb-2 font-bold">จำนวนงวด</p>
             <Row k="งวดที่ครบกำหนด:" v={`${num(s.installments)} งวด`} /><Row k="เก็บได้:" v={`${num(s.installmentsPaid)} งวด`} tone="text-emerald-600" /></div>
+          <div><p className="mb-2 font-bold">สรุปตามสี</p>
+            <Row k="นับเพียว น้ำเงิน (เก็บได้):" v={`${num(s.countBlue)} ใบ`} tone="text-blue-700" /><Row k="P ดำ (ยังเก็บไม่ได้):" v={`${num(s.pBlack)} ใบ`} />
+            <Row k="P น้ำเงิน (ถึงเดือนแล้ว):" v={`${num(s.pBlue)} ใบ`} tone="text-blue-700" /></div>
           <div><p className="mb-2 font-bold">จำนวนเงิน</p>
             <Row k="เงินต้องเก็บ:" v={baht(s.due)} tone="text-orange-600" /><Row k="เงินเก็บได้:" v={baht(s.collected)} tone="text-emerald-600" />
             <Row k="ยอดเงินคงเหลือ (ของสัญญาในเดือนนี้):" v={baht(s.remaining)} tone="text-red-600" /></div>
         </div>
       </Card>
-      <p className="text-xs text-muted">คอลัมน์ นับเพียว / P ดำ / P แดง / P น้ำเงิน ยังไม่มีข้อมูลในระบบ จึงแสดง “-” ไว้ก่อน</p>
+      <p className="text-xs text-muted">คอลัมน์ นับเพียว แดง และ P แดง ยังไม่มีเงื่อนไข จึงแสดง “-” ไว้ก่อน</p>
     </div>
   );
 }
