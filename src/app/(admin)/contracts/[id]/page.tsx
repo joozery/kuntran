@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Pencil } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Pencil, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,7 @@ async function Detail({ params }: { params: PageProps<"/contracts/[id]">["params
         </div>
         <div className="flex gap-2">
           {l && l.pendingCount > 0 && <RecordPaymentButton id={id} contractNumber={c.contractNumber} amount={c.plan?.installmentAmount ?? 0} collectors={staff.collectors} defaultCollector={c.staff?.collector?.legacyId != null ? String(c.staff.collector.legacyId) : undefined} />}
+          <Button asChild variant="outline"><a href={`/print/contracts/${id}`} target="_blank" rel="noreferrer"><Printer className="size-4" />พิมพ์</a></Button>
           <Button asChild variant="outline"><Link href={`/contracts/${id}/edit`}><Pencil className="size-4" />แก้ไข</Link></Button>
         </div>
       </Card>

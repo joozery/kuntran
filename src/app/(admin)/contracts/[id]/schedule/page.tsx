@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowLeft, FileText, Phone, MapPin, IdCard, User, ShieldCheck, Package } from "lucide-react";
+import { Printer, ArrowLeft, FileText, Phone, MapPin, IdCard, User, ShieldCheck, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -90,6 +90,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
         </div>
         <div className="mt-3 grid grid-cols-1 gap-2">
           {l && l.pendingCount > 0 && <RecordPaymentButton id={id} contractNumber={c.contractNumber} amount={c.plan?.installmentAmount ?? 0} collectors={staff.collectors} defaultCollector={c.staff?.collector?.legacyId != null ? String(c.staff.collector.legacyId) : undefined} />}
+          <Button asChild variant="outline"><a href={`/print/contracts/${id}`} target="_blank" rel="noreferrer"><Printer className="size-4" />พิมพ์ใบสัญญา</a></Button>
           <Button asChild variant="outline"><Link href={`/contracts/${id}`}><FileText className="size-4" />รายละเอียดสัญญา</Link></Button>
         </div>
       </div>
@@ -105,6 +106,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
         </div>
         <div className="flex gap-2">
           {l && l.pendingCount > 0 && <RecordPaymentButton id={id} contractNumber={c.contractNumber} amount={c.plan?.installmentAmount ?? 0} collectors={staff.collectors} defaultCollector={c.staff?.collector?.legacyId != null ? String(c.staff.collector.legacyId) : undefined} />}
+          <Button asChild variant="outline"><a href={`/print/contracts/${id}`} target="_blank" rel="noreferrer"><Printer className="size-4" />พิมพ์ใบสัญญา</a></Button>
           <Button asChild variant="outline"><Link href={`/contracts/${id}`}><FileText className="size-4" />รายละเอียดสัญญา</Link></Button>
         </div>
       </Card>
