@@ -151,6 +151,7 @@ for (const s of skip) console.log("    ! ข้าม", s);
 const payments = [], ledgers = [];
 for (const c of contractDocs) {
   const list = await get(`/installments/${c.legacyId}/payments`);
+  const startIdx = payments.length;
   let paidTotal = 0, paidCount = 0, pendingCount = 0, lastPaidAt = null, nextDueAt = null, scheduledTotal = 0;
   [...list].sort((a, b) => (new Date(a.dueDate ?? 0) - new Date(b.dueDate ?? 0)) || a.id - b.id).forEach((p, idx) => {
     const issues = [];
@@ -170,7 +171,16 @@ for (const c of contractDocs) {
       dataIssues: issues, createdAt: date(p.createdAt) ?? now,
     });
   });
-  c.ledger = { paidTotal: round2(paidTotal), paidCount, pendingCount, installmentCount: list.length, scheduledTotal: round2(scheduledTotal), lastPaidAt, nextDueAt, balanceCalc: round2((c.plan.total ?? 0) - (c.plan.downPayment ?? 0) - paidTotal) };
+  // ระบบเดิมนับเงินดาวน์เป็นงวดที่ 1 → ถ้างวดแรกเป็นดาวน์ล้วน (จ่ายแล้ว ยอดเท่าดาวน์ และมีแถวเกินจำนวนงวด 1 แถว) ให้เป็นงวด 0 (เหมือน scripts/fix-down-payment.mjs)
+  const mine = payments.slice(startIdx);
+  const down = c.plan.downPayment ?? 0;
+  if (down > 0 && mine.length === (c.plan.periods ?? -1) + 1 && mine[0].seq === 1 && mine[0].status === "paid" && mine[0].amount === down && mine.every((p, i) => p.seq === i + 1)) {
+    mine.forEach((p) => { p.seq -= 1; });
+    mine[0].notes = "เงินดาวน์ (งวดที่ 0)";
+  }
+  const inst = mine.filter((p) => p.seq !== 0);
+  paidTotal = inst.filter((p) => p.status === "paid").reduce((x, p) => x + p.amount, 0);
+  c.ledger = { paidTotal: round2(paidTotal), paidCount: inst.filter((p) => p.status === "paid").length, pendingCount: inst.filter((p) => p.status !== "paid").length, installmentCount: inst.length, scheduledTotal: round2(inst.reduce((x, p) => x + p.amount, 0)), lastPaidAt, nextDueAt, balanceCalc: round2((c.plan.total ?? 0) - (c.plan.downPayment ?? 0) - paidTotal) };
 }
 const dupPay = (await payCol.distinct("legacyId", { legacyId: { $in: payments.map((p) => p.legacyId) } })).length;
 console.log(`    ตารางงวดที่จะเพิ่ม ${payments.length} งวด (ซ้ำกับที่มีอยู่ ${dupPay})`);
