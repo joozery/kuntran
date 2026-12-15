@@ -54,7 +54,8 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
   const data = await getContract(id);
   if (!data) notFound();
   await connection();
-  const { doc: c, payments } = data;
+  const { doc: c, payments: all } = data;
+  const payments = all.filter((p) => p.seq !== 0); // งวด 0 = เงินดาวน์ แยกแสดง ไม่นับเป็นงวดผ่อน
   const l = c.ledger;
   const staff = await getStaffOptions();
   const today = new Date();
@@ -158,18 +159,18 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
 
       <Card>
         <h3 className="mb-3 font-semibold md:mb-4">งวดทั้งหมด ({payments.length})</h3>
-        {payments.length === 0 ? <p className="py-10 text-center text-sm text-muted">ไม่มีตารางงวดของสัญญานี้</p> : (
+        {all.length === 0 ? <p className="py-10 text-center text-sm text-muted">ไม่มีตารางงวดของสัญญานี้</p> : (
           <>
           <ul className="space-y-2 md:hidden">
-            {payments.map((p) => {
+            {all.map((p) => {
               const late = overdue(p);
               const done = p.status === "paid";
               return (
                 <li key={p.legacyId} className={cn("flex items-center gap-3 rounded-2xl border p-3", late ? "border-red-200 bg-red-50" : done ? "border-line bg-white" : "border-line bg-canvas/50")}>
-                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold", done ? "bg-brand text-white" : late ? "bg-red-100 text-red-700" : "bg-white text-ink shadow-sm")}>{p.seq}</span>
+                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold", done ? "bg-brand text-white" : late ? "bg-red-100 text-red-700" : "bg-white text-ink shadow-sm")}>{p.seq === 0 ? "ดาวน์" : p.seq}</span>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold tabular-nums">{baht(p.amount)}</p>
-                    <p className={cn("text-xs", late ? "font-medium text-red-600" : "text-muted")}>ครบกำหนด {fmt(p.dueDate)}</p>
+                    <p className={cn("text-xs", late ? "font-medium text-red-600" : "text-muted")}>{p.seq === 0 ? "เงินดาวน์ (งวดที่ 0)" : `ครบกำหนด ${fmt(p.dueDate)}`}</p>
                     {done && <p className="truncate text-xs text-muted">จ่ายเมื่อ {fmt(p.paidAt)}{p.receiptNumber ? ` · ใบเสร็จ ${p.receiptNumber}` : ""}{p.slipId && <> · <a href={`/api/slips/${p.slipId}`} target="_blank" rel="noreferrer" className="font-medium text-sky-700 underline">ดูสลีป</a></>}</p>}
                   </div>
                   <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", done ? "bg-brand-soft text-emerald-800" : late ? "bg-red-100 text-red-700" : "bg-white text-muted")}>
@@ -186,11 +187,11 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
                 <tr>{["งวดที่", "ครบกำหนด", "จำนวนเงิน", "สถานะ", "วันที่ชำระ", "เลขที่ใบเสร็จ", "สลีป"].map((h) => <th key={h} className={cn(cell, "font-medium")}>{h}</th>)}</tr>
               </thead>
               <tbody>
-                {payments.map((p) => {
+                {all.map((p) => {
                   const late = overdue(p);
                   return (
                     <tr key={p.legacyId} className={cn("odd:bg-white even:bg-canvas/40", late && "!bg-red-50")}>
-                      <td className={cn(cell, "text-center")}>{p.seq}</td>
+                      <td className={cn(cell, "text-center")}>{p.seq === 0 ? "0 (ดาวน์)" : p.seq}</td>
                       <td className={cn(cell, late && "font-medium text-red-600")}>{fmt(p.dueDate)}</td>
                       <td className={cn(cell, "text-right tabular-nums")}>{baht(p.amount)}</td>
                       <td className={cn(cell, "text-center")}>

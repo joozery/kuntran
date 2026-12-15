@@ -28,10 +28,11 @@ export async function recomputeLedger(db: Db, contractLegacyId: number) {
   if (!c) throw new Error("ไม่พบสัญญา");
 
   const pays = await db.collection("payments")
-    .find({ contractId: c._id }, { projection: { amount: 1, status: 1, dueDate: 1, paidAt: 1 } }).toArray();
+    .find({ contractId: c._id }, { projection: { amount: 1, status: 1, dueDate: 1, paidAt: 1, seq: 1 } }).toArray();
   let paidTotal = 0, paidCount = 0, pendingCount = 0, scheduledTotal = 0;
   let lastPaidAt: Date | null = null, nextDueAt: Date | null = null;
   for (const p of pays) {
+    if (p.seq === 0) continue; // งวด 0 = เงินดาวน์: ไม่นับเป็นงวดผ่อน (ยอดคงเหลือหักดาวน์จาก plan.downPayment อยู่แล้ว)
     scheduledTotal += p.amount;
     if (p.status === "paid") {
       paidTotal += p.amount; paidCount++;
@@ -44,7 +45,7 @@ export async function recomputeLedger(db: Db, contractLegacyId: number) {
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const remaining = Math.max(0, r2((c.plan?.total ?? 0) - (c.plan?.downPayment ?? 0) - paidTotal));
   const set: Record<string, unknown> = {
-    ledger: { paidTotal: r2(paidTotal), paidCount, pendingCount, installmentCount: pays.length, scheduledTotal: r2(scheduledTotal), lastPaidAt, nextDueAt, balanceCalc: remaining },
+    ledger: { paidTotal: r2(paidTotal), paidCount, pendingCount, installmentCount: pays.filter((p) => p.seq !== 0).length, scheduledTotal: r2(scheduledTotal), lastPaidAt, nextDueAt, balanceCalc: remaining },
     "plan.remaining": remaining,
     updatedAt: new Date(),
   };

@@ -94,7 +94,7 @@ async function Detail({ params }: { params: PageProps<"/contracts/[id]">["params
       </div>
 
       <Card>
-        <h3 className="mb-4 font-semibold">ตารางงวด ({payments.length})</h3>
+        <h3 className="mb-4 font-semibold">ตารางงวด ({payments.filter((p) => p.seq !== 0).length})</h3>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-sm">
             <thead className="text-xs text-muted">
@@ -103,7 +103,7 @@ async function Detail({ params }: { params: PageProps<"/contracts/[id]">["params
             <tbody>
               {payments.map((p) => (
                 <tr key={p.legacyId} className="border-b border-line/60 last:border-0">
-                  <td className="px-3 py-2">{p.seq}</td>
+                  <td className="px-3 py-2">{p.seq === 0 ? "0 (ดาวน์)" : p.seq}</td>
                   <td className="px-3 py-2 text-muted">{fmt(p.dueDate)}</td>
                   <td className="px-3 py-2">{baht(p.amount)}</td>
                   <td className="px-3 py-2">

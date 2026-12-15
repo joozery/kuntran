@@ -218,14 +218,22 @@ export async function createContract(formData: FormData): Promise<{ ok: true; id
 
     // ตารางงวด: งวดที่ 1 = เดือนถัดจากวันทำสัญญา ตามวันเก็บเงิน (ปรับเป็นวันสุดท้ายของเดือนถ้าเดือนนั้นไม่มีวันนั้น)
     const ids = await nextIds(db, "payments", periods);
-    const schedule = Array.from({ length: periods }, (_, i) => {
+    const schedule: Record<string, unknown>[] = Array.from({ length: periods }, (_, i) => {
       const t = cm + 1 + i, y = cy + Math.floor(t / 12), mo = ((t % 12) + 12) % 12;
       return {
         _id: new ObjectId(), legacyId: ids[i], contractId: _id, contractNumber, seq: i + 1, amount: installmentAmount, status: "pending",
         dueDate: bangkokDate(y, mo, Math.min(collectDay, daysInMonth(y, mo))), paidAt: null, notes: `งวดที่ ${i + 1}`, receiptNumber: null, checker: null, dataIssues: [] as string[], createdAt: now,
       };
     });
-    contract.plan.endDate = schedule[schedule.length - 1].dueDate;
+    contract.plan.endDate = schedule[schedule.length - 1].dueDate as Date;
+    // เงินดาวน์ = งวดที่ 0 (ชำระแล้วในวันทำสัญญา) — งวดผ่อนเริ่มนับที่งวด 1 ต่อจากนี้
+    if (down > 0) {
+      const [downId] = await nextIds(db, "payments");
+      schedule.unshift({
+        _id: new ObjectId(), legacyId: downId, contractId: _id, contractNumber, seq: 0, amount: down, status: "paid",
+        dueDate: contractDate, paidAt: contractDate, notes: "เงินดาวน์ (งวดที่ 0)", receiptNumber: null, checker: null, dataIssues: [] as string[], createdAt: now,
+      });
+    }
 
     await contracts.insertOne(contract);
     try {
