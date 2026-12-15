@@ -1,51 +1,108 @@
 import { connection } from "next/server";
+import type { ObjectId } from "mongodb";
 import { getDb } from "./mongodb";
 import { requirePageUser } from "./auth";
 import { bangkokDate } from "./ledger";
+import { flexRe, stripTitle } from "./search";
 
 export const REPORT_PAGE_SIZE = 50;
+export const TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 export type ReportStatus = "paid" | "pending" | "overdue";
+
 export type ReportRow = {
-  key: string; dueDate: Date | null; paidAt: Date | null; seq: number; amount: number; receipt: string | null; status: ReportStatus;
-  contractId: number; contractNumber: string; customer: string; slipId: string | null;
+  key: string; dueDate: Date | null; paidAt: Date | null; seq: number; amount: number; collected: number; receipt: string | null; status: ReportStatus;
+  contractId: number; contractNumber: string; customer: string; balance: number; slipId: string | null;
 };
 
-/** เดือนรูปแบบ YYYY-MM (เวลาไทย) → ช่วงวันที่ [from, to) ; ค่าที่ผิดรูปแบบ = เดือนปัจจุบัน */
-export function monthRange(raw: string) {
+const bkkNow = () => new Date(Date.now() + 7 * 3600_000);
+const todayBkk = () => { const d = bkkNow(); return bangkokDate(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
+
+/** "YYYY-MM" (ค.ศ.) → ช่วงวันที่เวลาไทย [from, to) ; ผิดรูปแบบ → null */
+export function parseMonth(raw: string) {
   const m = /^(\d{4})-(\d{2})$/.exec(raw);
-  const now = new Date(Date.now() + 7 * 3600_000);
-  let y = now.getUTCFullYear(), mo = now.getUTCMonth();
-  if (m && Number(m[1]) >= 2020 && Number(m[1]) <= 2100 && Number(m[2]) >= 1 && Number(m[2]) <= 12) { y = Number(m[1]); mo = Number(m[2]) - 1; }
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]) - 1;
+  if (y < 2000 || y > 2100 || mo < 0 || mo > 11) return null;
   return { y, mo, from: bangkokDate(y, mo, 1), to: bangkokDate(y, mo + 1, 1), value: `${y}-${String(mo + 1).padStart(2, "0")}` };
 }
 
-/** รายงานค่างวดของเช็คเกอร์: งวดที่ "ครบกำหนดในเดือนที่เลือก" ของทุกสัญญาที่เขาเป็นผู้ตรวจสอบ (ไม่นับงวด 0 = เงินดาวน์) */
-export async function getCheckerReport(checkerId: number, month: string, status: "all" | ReportStatus, page: number) {
+async function loadChecker(checkerId: number) {
   await connection();
   await requirePageUser();
   const db = await getDb();
-  const person = await db.collection("staff").findOne({ source: "checker", legacyId: checkerId, deletedAt: null }, { projection: { fullName: 1, phone: 1 } });
+  const person = await db.collection("staff").findOne({ source: "checker", legacyId: checkerId, deletedAt: null }, { projection: { fullName: 1 } });
   if (!person) return null;
-  const r = monthRange(month);
-  const today = bangkokDate(...((d) => [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()] as const)(new Date(Date.now() + 7 * 3600_000)));
+  const contracts = await db.collection("contracts").find({ deletedAt: null, "staff.inspector.legacyId": checkerId }, { projection: { legacyId: 1, contractNumber: 1, "customer.fullName": 1, "ledger.balanceCalc": 1 } }).toArray();
+  return { db, name: person.fullName as string, contracts, ids: contracts.map((c) => c._id as ObjectId) };
+}
 
-  const contracts = await db.collection("contracts").find({ deletedAt: null, "staff.inspector.legacyId": checkerId }, { projection: { legacyId: 1, contractNumber: 1, "customer.fullName": 1 } }).toArray();
+/** รายการเดือนของปีที่เลือก (ค.ศ.) + ปีทั้งหมดที่มีงวดครบกำหนด */
+export async function getCheckerMonths(checkerId: number, year: number | null) {
+  const ctx = await loadChecker(checkerId);
+  if (!ctx) return null;
+  const { db, contracts, ids } = ctx;
+  const pay = db.collection("payments");
+  const base = { contractId: { $in: ids }, seq: { $gt: 0 }, dueDate: { $ne: null } };
+  const span = (await pay.aggregate<{ lo: Date; hi: Date }>([{ $match: base }, { $group: { _id: null, lo: { $min: "$dueDate" }, hi: { $max: "$dueDate" } } }]).toArray())[0];
+  const yr = (d: Date) => new Date(d.getTime() + 7 * 3600_000).getUTCFullYear();
+  const nowY = bkkNow().getUTCFullYear();
+  const years: number[] = [];
+  if (span) for (let y = yr(span.hi); y >= yr(span.lo); y--) years.push(y);
+  const y = year && years.includes(year) ? year : years.includes(nowY) ? nowY : (years[0] ?? nowY);
+
+  const balance = new Map(contracts.map((c) => [String(c._id), c.ledger?.balanceCalc ?? 0]));
+  const groups = await pay.aggregate<{ _id: number; n: number; due: number; paid: number; paidN: number; cs: ObjectId[] }>([
+    { $match: { ...base, dueDate: { $gte: bangkokDate(y, 0, 1), $lt: bangkokDate(y + 1, 0, 1) } } },
+    { $group: { _id: { $month: { date: "$dueDate", timezone: "Asia/Bangkok" } }, n: { $sum: 1 }, due: { $sum: "$amount" },
+      paid: { $sum: { $cond: [{ $eq: ["$status", "paid"] }, "$amount", 0] } }, paidN: { $sum: { $cond: [{ $eq: ["$status", "paid"] }, 1, 0] } }, cs: { $addToSet: "$contractId" } } },
+  ]).toArray();
+  const byMonth = new Map(groups.map((g) => [g._id, g]));
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const g = byMonth.get(i + 1);
+    return { mo: i + 1, value: `${y}-${String(i + 1).padStart(2, "0")}`, contracts: g?.cs.length ?? 0, installments: g?.n ?? 0, paidInstallments: g?.paidN ?? 0, due: g?.due ?? 0, paid: g?.paid ?? 0,
+      remaining: (g?.cs ?? []).reduce((s, id) => s + (balance.get(String(id)) ?? 0), 0) };
+  });
+  return { name: ctx.name, year: y, years, months, contractCount: contracts.length };
+}
+
+/** งวดที่ครบกำหนดในเดือนที่เลือก (ไม่นับงวด 0 = เงินดาวน์) ของสัญญาที่เช็คเกอร์เป็นผู้ตรวจสอบ */
+export async function getCheckerMonth(checkerId: number, ym: string, q: string, page: number) {
+  const r = parseMonth(ym);
+  if (!r) return null;
+  const ctx = await loadChecker(checkerId);
+  if (!ctx) return null;
+  const { db, contracts, ids } = ctx;
   const byId = new Map(contracts.map((c) => [String(c._id), c]));
+  const today = todayBkk();
   const all = await db.collection("payments").find(
-    { contractId: { $in: contracts.map((c) => c._id) }, seq: { $gt: 0 }, dueDate: { $gte: r.from, $lt: r.to } },
-    { projection: { contractId: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, receiptNumber: 1, slipId: 1, legacyId: 1 } },
+    { contractId: { $in: ids }, seq: { $gt: 0 }, dueDate: { $gte: r.from, $lt: r.to } },
+    { projection: { contractId: 1, contractNumber: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, receiptNumber: 1, slipId: 1, legacyId: 1 } },
   ).sort({ dueDate: 1, contractNumber: 1, seq: 1 }).toArray();
 
-  const rows: ReportRow[] = all.map((p) => {
+  const term = q.trim();
+  const nameRe = term ? flexRe(stripTitle(term)) : null;
+  const numRe = term ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null;
+  const rows: ReportRow[] = [];
+  for (const p of all) {
     const c = byId.get(String(p.contractId))!;
-    const st: ReportStatus = p.status === "paid" ? "paid" : p.dueDate && p.dueDate < today ? "overdue" : "pending";
-    return { key: String(p.legacyId), dueDate: p.dueDate, paidAt: p.paidAt ?? null, seq: p.seq, amount: p.amount ?? 0, receipt: p.receiptNumber ?? null, status: st, contractId: c.legacyId, contractNumber: c.contractNumber, customer: c.customer?.fullName ?? "-", slipId: p.slipId ?? null };
-  });
-  const sum = (s: ReportStatus | "all") => rows.filter((x) => s === "all" || x.status === s).reduce((a, x) => a + x.amount, 0);
-  const cnt = (s: ReportStatus | "all") => rows.filter((x) => s === "all" || x.status === s).length;
-  const totals = { all: { n: cnt("all"), sum: sum("all") }, paid: { n: cnt("paid"), sum: sum("paid") }, pending: { n: cnt("pending"), sum: sum("pending") }, overdue: { n: cnt("overdue"), sum: sum("overdue") } };
-  const shown = status === "all" ? rows : rows.filter((x) => x.status === status);
-  const pages = Math.max(1, Math.ceil(shown.length / REPORT_PAGE_SIZE));
-  const pg = Math.min(page, pages);
-  return { person: { id: checkerId, name: person.fullName as string, phone: (person.phone as string | null) ?? "" }, month: r.value, totals, total: shown.length, pages, page: pg, rows: shown.slice((pg - 1) * REPORT_PAGE_SIZE, pg * REPORT_PAGE_SIZE), contractCount: contracts.length };
+    if (term && !(numRe!.test(c.contractNumber ?? "") || nameRe!.test(c.customer?.fullName ?? ""))) continue;
+    const paid = p.status === "paid";
+    rows.push({
+      key: String(p.legacyId), dueDate: p.dueDate, paidAt: p.paidAt ?? null, seq: p.seq, amount: p.amount ?? 0, collected: paid ? (p.amount ?? 0) : 0, receipt: p.receiptNumber ?? null,
+      status: paid ? "paid" : p.dueDate && p.dueDate < today ? "overdue" : "pending",
+      contractId: c.legacyId, contractNumber: c.contractNumber, customer: c.customer?.fullName ?? "-", balance: c.ledger?.balanceCalc ?? 0, slipId: p.slipId ?? null,
+    });
+  }
+  const cset = (f: (x: ReportRow) => boolean) => new Set(rows.filter(f).map((x) => x.contractId));
+  const uniq = cset(() => true);
+  const balances = new Map(rows.map((x) => [x.contractId, x.balance]));
+  const sum = (f: (x: ReportRow) => number) => rows.reduce((t, x) => t + f(x), 0);
+  const summary = {
+    contracts: uniq.size, installments: rows.length, installmentsPaid: rows.filter((x) => x.status === "paid").length,
+    contractsPaid: cset((x) => x.status === "paid").size, contractsPending: cset((x) => x.status === "pending").size, contractsOverdue: cset((x) => x.status === "overdue").size,
+    due: sum((x) => x.amount), collected: sum((x) => x.collected), remaining: [...balances.values()].reduce((t, v) => t + v, 0),
+  };
+  const pages = Math.max(1, Math.ceil(rows.length / REPORT_PAGE_SIZE));
+  const pg = Math.min(Math.max(1, page), pages);
+  return { name: ctx.name, y: r.y, mo: r.mo, value: r.value, summary, total: rows.length, pages, page: pg, offset: (pg - 1) * REPORT_PAGE_SIZE, rows: rows.slice((pg - 1) * REPORT_PAGE_SIZE, pg * REPORT_PAGE_SIZE) };
 }
