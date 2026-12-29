@@ -55,7 +55,7 @@ export function splitDownPayment(c, rows) {
 }
 
 /** ยอดของสัญญาจากแถวงวด (สูตรเดียวกับ recomputeLedger ใน src/lib/ledger.ts — ไม่นับงวด 0) */
-export function ledgerOf(plan, rows) {
+export function ledgerOf(plan, rows, discount) {
   const inst = rows.filter((p) => p.seq !== 0), paid = inst.filter((p) => p.status === "paid"), pending = inst.filter((p) => p.status !== "paid");
   const sum = (l) => round2(l.reduce((t, p) => t + p.amount, 0));
   const edge = (l, f) => l.reduce((x, d) => (d && (!x || f(d, x)) ? d : x), null);
@@ -63,7 +63,7 @@ export function ledgerOf(plan, rows) {
   return {
     paidTotal, paidCount: paid.length, pendingCount: pending.length, installmentCount: inst.length, scheduledTotal: sum(inst),
     lastPaidAt: edge(paid.map((p) => p.paidAt), (a, b) => a > b), nextDueAt: edge(pending.map((p) => p.dueDate).filter(sane), (a, b) => a < b),
-    balanceCalc: Math.max(0, round2((plan.total ?? 0) - (plan.downPayment ?? 0) - paidTotal)),
+    balanceCalc: Math.max(0, round2((plan.total ?? 0) - (plan.downPayment ?? 0) - (discount?.enabled ? discount.amount ?? 0 : 0) - paidTotal)),
   };
 }
 

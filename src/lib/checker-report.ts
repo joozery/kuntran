@@ -43,21 +43,22 @@ async function loadChecker(checkerId: number) {
   // ชื่อเช็คเกอร์กับสัญญาของเขาไม่ขึ้นต่อกัน → ยิงพร้อมกัน
   const [person, contracts] = await Promise.all([
     db.collection("staff").findOne({ source: "checker", legacyId: checkerId, deletedAt: null }, { projection: { fullName: 1 } }),
-    db.collection("contracts").find({ deletedAt: null, "staff.inspector.legacyId": checkerId }, { projection: { legacyId: 1, contractNumber: 1, "customer.fullName": 1, status: 1, "ledger.balanceCalc": 1, "ledger.lastPaidAt": 1, "plan.installmentAmount": 1, "plan.downPayment": 1, contractDate: 1, "plan.endDate": 1, "plan.collectionDate": 1, "plan.dueDate": 1 }, batchSize: 5000 }).toArray(),
+    db.collection("contracts").find({ deletedAt: null, "staff.inspector.legacyId": checkerId }, { projection: { legacyId: 1, contractNumber: 1, "customer.fullName": 1, status: 1, collectionStatus: 1, discount: 1, closedAt: 1, "ledger.balanceCalc": 1, "ledger.lastPaidAt": 1, "plan.installmentAmount": 1, "plan.downPayment": 1, contractDate: 1, "plan.endDate": 1, "plan.collectionDate": 1, "plan.dueDate": 1 }, batchSize: 5000 }).toArray(),
   ]);
   if (!person) return null;
   const cards: CardContract[] = contracts.map((c) => ({
-    id: String(c._id), legacyId: c.legacyId, contractNumber: c.contractNumber ?? "", customer: c.customer?.fullName ?? "-", active: c.status === "active",
+    id: String(c._id), legacyId: c.legacyId, contractNumber: c.contractNumber ?? "", customer: c.customer?.fullName ?? "-", status: c.status, collectionStatus: c.collectionStatus ?? null,
     contractDate: c.contractDate ?? null, collectDate: c.plan?.collectionDate ?? c.plan?.dueDate ?? null, installment: c.plan?.installmentAmount ?? 0, hasDown: (c.plan?.downPayment ?? 0) > 0,
-    balance: c.ledger?.balanceCalc ?? 0, lastPaidAt: c.ledger?.lastPaidAt ?? null,
+    balance: c.ledger?.balanceCalc ?? 0, finishedAt: c.closedAt ?? c.ledger?.lastPaidAt ?? null,
+    discount: c.discount?.enabled && c.discount.amount ? { amount: c.discount.amount, at: c.discount.at ?? null } : null,
   })).sort((a, b) => byContractNumber.compare(a.contractNumber, b.contractNumber)); // เลขที่สัญญาน้อย → มาก แบบตัวเลข (F999 มาก่อน F1000)
   return { db, name: person.fullName as string, years: yearsOf(contracts), cards, ids: contracts.map((c) => c._id as ObjectId) };
 }
 
-/** เงินที่รับในช่วงวันที่ + งวดค้างที่ครบกำหนดหลังวันนี้ (ใช้กับเดือนในอนาคต) — ไม่นับงวด 0 = เงินดาวน์ */
+/** เงินที่รับในช่วงวันที่ + งวดค้างที่ครบกำหนดหลังวันนี้ (ใช้กับเดือนในอนาคต) + แถวงวด 0 (ใช้ดูว่าแยกเงินดาวน์แล้วหรือยัง ไม่นับเป็นเงินเก็บได้) */
 async function loadPayments(db: Db, ids: ObjectId[], from: Date, to: Date, today: Date): Promise<CardPayment[]> {
   const rows = await db.collection("payments").find(
-    { contractId: { $in: ids }, seq: { $gt: 0 }, $or: [{ status: "paid", paidAt: { $gte: from, $lt: to } }, ...(to > today ? [{ status: "pending", dueDate: { $gte: from > today ? from : today, $lt: to } }] : [])] },
+    { contractId: { $in: ids }, $or: [{ seq: 0 }, { status: "paid", paidAt: { $gte: from, $lt: to } }, ...(to > today ? [{ status: "pending", dueDate: { $gte: from > today ? from : today, $lt: to } }] : [])] },
     { projection: { _id: 0, contractId: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, notes: 1 }, batchSize: 20_000 },
   ).toArray();
   return rows.map((p) => ({ contractId: String(p.contractId), seq: p.seq, amount: p.amount ?? 0, paid: p.status === "paid", dueDate: p.dueDate ?? null, paidAt: p.paidAt ?? null, notes: p.notes ?? null }));

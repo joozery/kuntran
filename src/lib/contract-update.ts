@@ -3,7 +3,7 @@ import { getDb } from "./mongodb";
 import { bkkDay, moveToDay, scheduleChanges, type ScheduleRow } from "./schedule-edit";
 import { preparePerson, readPerson } from "./contract-person";
 import { formDate, money, text } from "./form";
-import { nextIds, recomputeLedger } from "./ledger";
+import { closedAtChange, nextIds, recomputeLedger } from "./ledger";
 import { resolveStaff } from "./staff-resolve";
 import { STATUSES, type ContractDoc, type ContractStatus } from "./contracts";
 
@@ -28,7 +28,7 @@ export async function saveContractEdit(legacyId: number, formData: FormData): Pr
   const cur = await contracts.findOne({ legacyId, deletedAt: null });
   if (!cur) throw new Error("ไม่พบสัญญา");
   const now = new Date();
-  const set: Record<string, unknown> = { status, notes: text(formData.get("notes"), 1000), updatedAt: now };
+  const set: Record<string, unknown> = { status, notes: text(formData.get("notes"), 1000), updatedAt: now, ...closedAtChange(cur.status, status, now) };
 
   // เลขสัญญา (ว่าง = ใช้เลขเดิม) — ตารางงวดอ้างเลขสัญญาด้วย ต้องเปลี่ยนตาม
   const contractNumber = text(formData.get("contract_no"), 30)?.toUpperCase() ?? cur.contractNumber;

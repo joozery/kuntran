@@ -16,15 +16,22 @@ export async function nextIds(db: Db, name: "contracts" | "customers" | "payment
   return Array.from({ length: count }, (_, i) => last - count + 1 + i);
 }
 
+/** วันที่ปิดสัญญาเมื่อสถานะเปลี่ยน — รายงานเช็คเกอร์แสดงสัญญาถึงเดือนที่ปิด */
+export function closedAtChange(from: string, to: string, at: Date) {
+  if ((from === "active") === (to === "active")) return {};
+  return { closedAt: to === "active" ? null : at };
+}
+
 /**
  * คำนวณยอดของสัญญาใหม่จาก "เงินที่ชำระจริง" เท่านั้น
  * - เดือนที่ไม่จ่าย = งวดนั้นยังไม่ชำระ ไม่นับเป็นจ่าย และไม่เลื่อนวันครบกำหนดของงวดใดๆ
- * - ยอดคงเหลือ = ยอดรวม − ดาวน์ − ยอดที่ชำระแล้ว (ไม่ผูกกับจำนวนเดือนที่ผ่านไป)
- * - ปิดเป็น "ผ่อนครบ" เมื่อยอดคงเหลือเป็น 0 เท่านั้น
+ * - ยอดคงเหลือ = ยอดรวม − ดาวน์ − ส่วนลด − ยอดที่ชำระแล้ว (ไม่ผูกกับจำนวนเดือนที่ผ่านไป)
+ * - ปิดเป็น "เสร็จสิ้นครบ" (closed) เมื่อยอดคงเหลือเป็น 0 เท่านั้น
+ *   สัญญาเก่าที่ยังไม่แยกเงินดาวน์เป็นงวด 0 แถวแรกคือเงินดาวน์ ยอดจึงดูน้อยกว่าจริง 1 งวด → ไม่นับแถวนั้นก่อนตัดสินว่าครบ
  */
 export async function recomputeLedger(db: Db, contractLegacyId: number) {
   const contracts = db.collection("contracts");
-  const c = await contracts.findOne({ legacyId: contractLegacyId }, { projection: { _id: 1, status: 1, plan: 1 } });
+  const c = await contracts.findOne({ legacyId: contractLegacyId }, { projection: { _id: 1, status: 1, plan: 1, discount: 1 } });
   if (!c) throw new Error("ไม่พบสัญญา");
 
   const pays = await db.collection("payments")
@@ -43,13 +50,16 @@ export async function recomputeLedger(db: Db, contractLegacyId: number) {
     }
   }
   const r2 = (n: number) => Math.round(n * 100) / 100;
-  const remaining = Math.max(0, r2((c.plan?.total ?? 0) - (c.plan?.downPayment ?? 0) - paidTotal));
+  const down = c.plan?.downPayment ?? 0, discount = c.discount?.enabled ? (c.discount.amount ?? 0) : 0;
+  const owed = r2((c.plan?.total ?? 0) - down - discount - paidTotal), remaining = Math.max(0, owed);
+  const first = down > 0 && !pays.some((p) => p.seq === 0) ? pays.find((p) => p.seq === 1 && p.status === "paid") : null;
+  const settled = c.status === "active" && r2(owed + (first?.amount ?? 0)) <= 0;
   const set: Record<string, unknown> = {
     ledger: { paidTotal: r2(paidTotal), paidCount, pendingCount, installmentCount: pays.filter((p) => p.seq !== 0).length, scheduledTotal: r2(scheduledTotal), lastPaidAt, nextDueAt, balanceCalc: remaining },
     "plan.remaining": remaining,
     updatedAt: new Date(),
   };
-  if (remaining === 0 && c.status === "active") set.status = "completed";
+  if (settled) { set.status = "closed"; set.closedAt = discount > 0 ? new Date() : (lastPaidAt ?? new Date()); }
   await contracts.updateOne({ _id: c._id }, { $set: set });
-  return { remaining, paidTotal: r2(paidTotal) };
+  return { remaining, paidTotal: r2(paidTotal), settled };
 }

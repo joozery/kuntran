@@ -35,14 +35,14 @@ export function StatusPanel({ id, status, collectionStatus, discount }: {
     const res = await updateContractStatus(id, fd);
     setBusy(false);
     if (!res.ok) return void (await modal.error({ title: "บันทึกไม่สำเร็จ", description: res.error }));
-    await modal.success("บันทึกสถานะแล้ว");
+    await modal.success(res.settled ? "หักส่วนลดแล้วยอดครบ — สัญญาเสร็จสิ้นครบ" : "บันทึกสถานะแล้ว");
     router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
       <div className={row}><span className={lab}>สถานะสัญญา :</span>
-        <div className="flex-1"><Select name="status" defaultValue={status} options={opts(STATUS_PANEL_LABEL)} /></div></div>
+        <div className="flex-1"><Select name="status" key={status} defaultValue={status} options={opts(STATUS_PANEL_LABEL)} /></div></div>
       <div className={row}><span className={lab}>สถานะติดตาม :</span>
         <div className="flex-1"><Select name="collectionStatus" defaultValue={collectionStatus} options={opts(COLLECTION_LABEL)} /></div></div>
       <div className={row}><span className={lab}>ส่วนลด :</span>

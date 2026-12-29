@@ -19,10 +19,11 @@ export function MonthSummary({ s }: { s: ReportSummary }) {
       </Group>
       <Group title="สถานะการ์ด">
         <Row k="รอชำระ:" v={`${num(s.pending)} ใบ`} /><Row k="เกินกำหนด:" v={`${num(s.overdue)} ใบ`} tone="text-red-600" /><Row k="ยังไม่ถึงนัดแรก:" v={`${num(s.upcoming)} ใบ`} />
-        <Row k="ครบในเดือนนี้:" v={`${num(s.finished)} ใบ`} /><Row k="รับคืนสินค้า:" v={`${num(s.returned)} ใบ`} />
+        <Row k="เสร็จสิ้นครบในเดือนนี้:" v={`${num(s.finished)} ใบ`} /><Row k="รับคืนสินค้า:" v={`${num(s.returned)} ใบ`} />
       </Group>
       <Group title="จำนวนเงิน">
         <Row k="จำนวนเงินที่ต้องเก็บ:" v={baht(s.amount)} tone="text-orange-600" /><Row k="จำนวนเงินที่เก็บได้:" v={baht(s.collected)} tone="text-emerald-600" />
+        <Row k="ส่วนลด:" v={`${baht(s.discount)} (${num(s.discounts)} ใบ)`} />
         <Row k="ยอดเหลือผ่อน (ปัจจุบัน):" v={baht(s.remaining)} tone="text-red-600" />
       </Group>
     </div>

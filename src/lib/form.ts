@@ -1,7 +1,7 @@
 import { bangkokDate, daysInMonth } from "./ledger";
 
 /** ผลลัพธ์มาตรฐานของ Server Action */
-export type ActionResult = { ok: true } | { ok: false; error: string };
+export type ActionResult<T = unknown> = ({ ok: true } & T) | { ok: false; error: string };
 export const actionError = (e: unknown, fallback = "เกิดข้อผิดพลาด"): { ok: false; error: string } => ({ ok: false, error: e instanceof Error ? e.message : fallback });
 
 /** ข้อความจากฟอร์ม: ตัดช่องว่างหัวท้าย จำกัดความยาว ว่าง = null */

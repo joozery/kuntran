@@ -3,14 +3,18 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { baht } from "@/lib/format";
 import type { ReportRow } from "@/lib/checker-cards";
-import { dmy, num, STATUS_LABEL, STATUS_TONE } from "./format";
+import { COLLECTION_LABEL, STATUS_PANEL_LABEL } from "@/lib/contract-labels";
+import { CONTRACT_TONE, dmy, num, STATUS_LABEL, STATUS_TONE, TRACKING_TONE } from "./format";
 
-const th = "border-b border-line px-3 py-3 text-xs font-medium text-ink/70";
-const TD = "px-3 py-3";
+const th = "border-b border-line px-2 py-3 text-xs font-medium text-ink/70";
+const TD = "px-2 py-3";
 const Dash = () => <span className="text-muted">-</span>;
 
+const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={cn("whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", tone)}>{children}</span>;
+const Discount = ({ r }: { r: ReportRow }) => (r.discount === null ? <Dash /> : r.discount === true ? <>มี</> : <>{baht(r.discount)}</>);
+
 function Badge({ s }: { s: ReportRow["status"] }) {
-  return <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", STATUS_TONE[s])}>{STATUS_LABEL[s]}</span>;
+  return <span className={cn("whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", STATUS_TONE[s])}>{STATUS_LABEL[s]}</span>;
 }
 
 function MobileRow({ r }: { r: ReportRow }) {
@@ -23,7 +27,7 @@ function MobileRow({ r }: { r: ReportRow }) {
         <div className="rounded-xl bg-canvas p-2"><dt className="text-muted">เก็บได้</dt><dd className="font-semibold text-emerald-600">{baht(r.collected)}</dd></div>
         <div className="rounded-xl bg-canvas p-2"><dt className="text-muted">คงเหลือ</dt><dd className="font-semibold text-red-600">{baht(r.balance)}</dd></div>
       </dl>
-      <p className="mt-1 text-xs text-muted">นัดเก็บ {dmy(r.collectDate)}{r.note && ` · ${r.note}`}</p>
+      <p className="mt-1 text-xs text-muted">นัดเก็บ {dmy(r.collectDate)} · {STATUS_PANEL_LABEL[r.contractStatus]}{r.tracking !== "normal" && ` · ${COLLECTION_LABEL[r.tracking]}`}{r.discount !== null && <> · ส่วนลด <Discount r={r} /></>}</p>
     </li>
   );
 }
@@ -42,15 +46,17 @@ function TableRow({ r, n }: { r: ReportRow; n: number }) {
       <td className={cn(TD, "text-center font-bold text-blue-700")}>{r.isDue ? 1 : <Dash />}</td>
       <td className={cn(TD, "font-medium text-orange-600")}>{r.amount ? baht(r.amount) : <Dash />}</td>
       <td className={cn(TD, "font-medium text-emerald-600")}>{r.collected ? baht(r.collected) : <Dash />}</td>
-      <td className={TD}>{r.note ? <span className="rounded bg-yellow-200 px-1.5 py-0.5 text-xs font-medium">{r.note}</span> : <Dash />}</td>
+      <td className={cn(TD, "font-medium")}><Discount r={r} /></td>
       <td className={TD}><Badge s={r.status} /></td>
+      <td className={TD}><Pill tone={CONTRACT_TONE[r.contractStatus]}>{STATUS_PANEL_LABEL[r.contractStatus]}</Pill></td>
+      <td className={TD}><Pill tone={TRACKING_TONE[r.tracking]}>{COLLECTION_LABEL[r.tracking]}</Pill></td>
       <td className={cn(TD, "font-medium text-red-600")}>{baht(r.balance)}</td>
     </tr>
   );
 }
 
 const HEADS: { a: string; b?: string; tone?: string }[] = [
-  { a: "เงินต้อง", b: "เก็บ" }, { a: "เงินเก็บ", b: "ได้" }, { a: "หมายเหตุ" }, { a: "สถานะ" }, { a: "เงินคง", b: "เหลือ" },
+  { a: "เงินต้อง", b: "เก็บ" }, { a: "เงินเก็บ", b: "ได้" }, { a: "ส่วนลด" }, { a: "สถานะ", b: "ชำระ" }, { a: "สถานะ", b: "สัญญา" }, { a: "สถานะ", b: "ติดตาม" }, { a: "เงินคง", b: "เหลือ" },
 ];
 
 export function MonthTable({ rows, offset, page, pages, empty, hrefOf }: { rows: ReportRow[]; offset: number; page: number; pages: number; empty: string; hrefOf: (p: number) => string }) {
@@ -60,7 +66,7 @@ export function MonthTable({ rows, offset, page, pages, empty, hrefOf }: { rows:
     <>
       <ul className="space-y-2 p-3 md:hidden">{rows.map((r) => <MobileRow key={r.contractId} r={r} />)}</ul>
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[1000px] text-left text-sm">
+        <table className="w-full min-w-[1080px] text-left text-sm">
           <thead>
             <tr>
               <th className={th}>ลำดับ</th><th className={th}>เลขที่<br />สัญญา</th><th className={th}>ชื่อ-สกุล</th><th className={th}>วันนัดเก็บ</th>

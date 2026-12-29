@@ -35,8 +35,10 @@ export type ContractDoc = {
   ledger?: { paidTotal: number; paidCount: number; pendingCount: number; installmentCount: number; balanceCalc: number; lastPaidAt: Date | null; nextDueAt: Date | null };
   dataIssues: string[];
   collectionStatus?: CollectionStatus;
-  /** ส่วนลด — บันทึกไว้เป็นข้อมูลอย่างเดียว ไม่ไปหักยอดค้าง */
-  discount?: { enabled: boolean; amount: number | null } | null;
+  /** ส่วนลด — หักจากยอดคงเหลือ (at = วันที่ให้ส่วนลด) */
+  discount?: { enabled: boolean; amount: number | null; at?: Date | null } | null;
+  /** วันที่ปิดสัญญาในระบบนี้ (สัญญาที่ปิดจากระบบเดิมไม่มี ใช้วันที่รับเงินล่าสุดแทน) */
+  closedAt?: Date | null;
   deletedAt?: Date | null;
 };
 

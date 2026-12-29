@@ -193,7 +193,7 @@ for (const r of contractsSrc) {
   if (!touched && !Object.keys(set).length) continue;
   const moneyChanged = touched || ["plan.total", "plan.downPayment"].some((k) => k in set);
   if (moneyChanged) {
-    set.ledger = ledgerOf(plan, pay.rows);
+    set.ledger = ledgerOf(plan, pay.rows, m.discount);
     // สัญญาเก่าบางส่วน plan.remaining ไม่ตรงกับ ledger อยู่ก่อนแล้ว (เงินดาวน์ปนเป็นงวดที่ 1) — ไม่ตัดสินแทน แค่หักเงินที่รับเพิ่ม
     const planChanged = ["plan.total", "plan.downPayment"].some((k) => k in set), received = [...pay.insert, ...pay.update.filter((u) => u.kind === "paid").map((u) => u.set)].filter((p) => p.status === "paid" && p.seq !== 0).reduce((t, p) => t + p.amount, 0);
     const agrees = Math.abs((m.plan.remaining ?? 0) - (m.ledger?.balanceCalc ?? 0)) < 1;

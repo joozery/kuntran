@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/mongodb";
 import { MANAGERS, requireUser } from "@/lib/auth";
-import { actionError, money, text, type ActionResult } from "@/lib/form";
-import { STATUSES, type CollectionStatus, type ContractStatus } from "@/lib/contracts";
+import { actionError, type ActionResult } from "@/lib/form";
+import { saveContractStatus } from "@/lib/contract-status";
 import { insertContract } from "@/lib/contract-create";
 import { payNextInstallment } from "@/lib/contract-payment";
 import { saveContractEdit } from "@/lib/contract-update";
@@ -12,8 +12,6 @@ import { saveContractEdit } from "@/lib/contract-update";
 // ไฟล์นี้มีแค่ "ตรวจสิทธิ์ → เรียกงานใน lib → รีเฟรชหน้า" ส่วนกติกาอยู่ใน lib/contract-*.ts
 // Server Action ถูกเรียกผ่าน POST ตรงๆ ได้ ไม่ได้ผ่านแค่ปุ่มใน UI — จึงตรวจสิทธิ์ในทุก action
 //   ทุกบทบาท: สร้าง/แก้ไข/บันทึกชำระ    ผู้ดูแลระบบ+ผู้จัดการสาขา: ลบสัญญา
-
-const COLLECTION: CollectionStatus[] = ["normal", "urgent", "returned"];
 
 function revalidateContract(legacyId: number) {
   revalidatePath("/contracts");
@@ -50,24 +48,13 @@ export async function recordPayment(contractLegacyId: number, formData?: FormDat
 }
 
 /** จัดการสถานะจากหน้าตารางผ่อนชำระ: สถานะสัญญา / สถานะติดตาม / ส่วนลด */
-export async function updateContractStatus(legacyId: number, formData: FormData): Promise<ActionResult> {
-  await requireUser();
-  const status = text(formData.get("status")) as ContractStatus | null;
-  const collection = text(formData.get("collectionStatus")) as CollectionStatus | null;
-  const hasDiscount = formData.get("discount") === "yes";
-  if (!status || !STATUSES.includes(status)) return { ok: false, error: "สถานะสัญญาไม่ถูกต้อง" };
-  if (!collection || !COLLECTION.includes(collection)) return { ok: false, error: "สถานะการติดตามไม่ถูกต้อง" };
-  const amount = hasDiscount ? money(formData.get("discountAmount")) : null;
-  if (hasDiscount && (amount === null || amount <= 0)) return { ok: false, error: "กรอกจำนวนเงินส่วนลดให้ถูกต้อง" };
-
-  const db = await getDb();
-  const r = await db.collection("contracts").updateOne(
-    { legacyId, deletedAt: null },
-    { $set: { status, collectionStatus: collection, discount: { enabled: hasDiscount, amount }, updatedAt: new Date() } },
-  );
-  if (!r.matchedCount) return { ok: false, error: "ไม่พบสัญญา" };
-  revalidateContract(legacyId);
-  return { ok: true };
+export async function updateContractStatus(legacyId: number, formData: FormData): Promise<ActionResult<{ settled: boolean }>> {
+  try {
+    await requireUser();
+    const r = await saveContractStatus(legacyId, formData);
+    revalidateContract(legacyId);
+    return { ok: true, ...r };
+  } catch (e) { return actionError(e, "บันทึกสถานะไม่สำเร็จ"); }
 }
 
 /** ลบแบบ soft delete: ซ่อนจากระบบแต่ข้อมูล (และรายการชำระ) ยังอยู่ กู้คืนได้ */
