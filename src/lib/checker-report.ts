@@ -43,13 +43,13 @@ async function loadChecker(checkerId: number) {
   // ชื่อเช็คเกอร์กับสัญญาของเขาไม่ขึ้นต่อกัน → ยิงพร้อมกัน
   const [person, contracts] = await Promise.all([
     db.collection("staff").findOne({ source: "checker", legacyId: checkerId, deletedAt: null }, { projection: { fullName: 1 } }),
-    db.collection("contracts").find({ deletedAt: null, "staff.inspector.legacyId": checkerId }, { projection: { legacyId: 1, contractNumber: 1, "customer.fullName": 1, status: 1, collectionStatus: 1, discount: 1, closedAt: 1, "ledger.balanceCalc": 1, "ledger.lastPaidAt": 1, "plan.installmentAmount": 1, "plan.downPayment": 1, contractDate: 1, "plan.endDate": 1, "plan.collectionDate": 1, "plan.dueDate": 1 }, batchSize: 5000 }).toArray(),
+    db.collection("contracts").find({ deletedAt: null, "staff.inspector.legacyId": checkerId }, { projection: { legacyId: 1, contractNumber: 1, "customer.fullName": 1, status: 1, collectionStatus: 1, discount: 1, closedAt: 1, returnedAt: 1, "ledger.balanceCalc": 1, "ledger.lastPaidAt": 1, "plan.installmentAmount": 1, "plan.downPayment": 1, contractDate: 1, "plan.endDate": 1, "plan.collectionDate": 1, "plan.dueDate": 1 }, batchSize: 5000 }).toArray(),
   ]);
   if (!person) return null;
   const cards: CardContract[] = contracts.map((c) => ({
     id: String(c._id), legacyId: c.legacyId, contractNumber: c.contractNumber ?? "", customer: c.customer?.fullName ?? "-", status: c.status, collectionStatus: c.collectionStatus ?? null,
     contractDate: c.contractDate ?? null, collectDate: c.plan?.collectionDate ?? c.plan?.dueDate ?? null, installment: c.plan?.installmentAmount ?? 0, hasDown: (c.plan?.downPayment ?? 0) > 0,
-    balance: c.ledger?.balanceCalc ?? 0, finishedAt: c.closedAt ?? c.ledger?.lastPaidAt ?? null,
+    balance: c.ledger?.balanceCalc ?? 0, finishedAt: c.returnedAt ?? c.closedAt ?? c.ledger?.lastPaidAt ?? null, returnedAt: c.returnedAt ?? null,
     discount: c.discount?.enabled && c.discount.amount ? { amount: c.discount.amount, at: c.discount.at ?? null } : null,
   })).sort((a, b) => byContractNumber.compare(a.contractNumber, b.contractNumber)); // เลขที่สัญญาน้อย → มาก แบบตัวเลข (F999 มาก่อน F1000)
   return { db, name: person.fullName as string, years: yearsOf(contracts), cards, ids: contracts.map((c) => c._id as ObjectId) };

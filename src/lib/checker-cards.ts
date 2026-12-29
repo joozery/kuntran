@@ -9,7 +9,7 @@ export type ReportStatus = "paid" | "pending" | "overdue" | "upcoming" | "return
 
 export type CardContract = {
   id: string; legacyId: number; contractNumber: string; customer: string; status: ContractStatus; collectionStatus: CollectionStatus | null;
-  contractDate: Date | null; collectDate: Date | null; installment: number; hasDown: boolean; balance: number; /** วันที่ปิด: วันที่ปิดในระบบนี้ หรือวันที่รับเงินล่าสุดของสัญญาจากระบบเดิม */ finishedAt: Date | null;
+  contractDate: Date | null; collectDate: Date | null; installment: number; hasDown: boolean; balance: number; /** วันที่ปิด: วันที่ปิดในระบบนี้ หรือวันที่รับเงินล่าสุดของสัญญาจากระบบเดิม */ finishedAt: Date | null; /** วันที่รับคืนที่กรอกในระบบนี้ */ returnedAt: Date | null;
   discount: { amount: number; at: Date | null } | null;
 };
 export type CardPayment = { contractId: string; seq: number; amount: number; paid: boolean; dueDate: Date | null; paidAt: Date | null; notes: string | null };
@@ -53,7 +53,7 @@ export function monthCards(contracts: CardContract[], payments: CardPayment[], r
     const leftover = c.status === "closed" && inMonth(c.finishedAt) && split.has(c.id) && c.balance > 0 && (flagged || c.balance <= c.installment) ? c.balance : null;
     const noted = leftover ?? (flagged ? true : null);
     const finished = !active && inMonth(c.finishedAt);
-    const returned = got.some((p) => /รับคืนสินค้า/.test(p.notes ?? "")) || (finished && c.collectionStatus === "returned");
+    const returned = (!c.returnedAt && got.some((p) => /รับคืนสินค้า/.test(p.notes ?? ""))) || (finished && c.collectionStatus === "returned");
     // ยอดรับคืน = ยอดที่ค้างตอนคืนของ; สัญญาที่ยังไม่แยกเงินดาวน์ แถวแรกคือดาวน์ ไม่ใช่ค่างวด จึงบวกกลับ (ตรงกับชีต "รับคืน")
     const returnedAmount = returned && !active ? c.balance + (c.hasDown && !split.has(c.id) ? (first.get(c.id) ?? 0) : 0) : 0;
     const isDue = !c.collectDate || c.collectDate < r.to, counted = collected > 0 || returned;

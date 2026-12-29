@@ -6,6 +6,7 @@ import { Printer, ArrowLeft, FileText, Phone, MapPin, IdCard, User, ShieldCheck,
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { bangkokISO } from "@/lib/format";
 import { contractStatusText, getContract } from "@/lib/contracts";
 import { getParties, type Party } from "@/lib/contract-parties";
 import { StatusPanel } from "@/components/contracts/status-panel";
@@ -57,6 +58,8 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
   const { doc: c, payments: all } = data;
   const payments = all.filter((p) => p.seq !== 0); // งวด 0 = เงินดาวน์ แยกแสดง ไม่นับเป็นงวดผ่อน
   const l = c.ledger;
+  // วันที่รับคืน: ที่กรอกไว้ → ที่ระบบเดิมบันทึก → วันที่กดปิดสัญญา
+  const returnedDate = c.collectionStatus === "returned" ? bangkokISO(c.returnedAt ?? all.find((p) => /รับคืนสินค้า/.test(p.notes ?? ""))?.paidAt ?? c.closedAt) : null;
   const today = new Date();
   const { buyer, guarantor } = await getParties(c);
   const collectionDate = c.plan?.collectionDate ?? c.plan?.dueDate ?? null;
@@ -146,7 +149,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
 
       <Card>
         <h3 className="mb-3 font-semibold">จัดการสถานะ</h3>
-        <div className="max-w-xl"><StatusPanel id={id} status={c.status} collectionStatus={c.collectionStatus ?? "normal"} discount={c.discount ?? null} /></div>
+        <div className="max-w-xl"><StatusPanel id={id} status={c.status} collectionStatus={c.collectionStatus ?? "normal"} discount={c.discount ?? null} returnedDate={returnedDate} /></div>
       </Card>
 
       <div className="grid grid-cols-3 gap-2 md:grid-cols-3 md:gap-3 xl:grid-cols-6">

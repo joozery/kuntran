@@ -43,6 +43,8 @@ export type ContractDoc = {
   discount?: { enabled: boolean; amount: number | null; at?: Date | null } | null;
   /** วันที่ปิดสัญญาในระบบนี้ (สัญญาที่ปิดจากระบบเดิมไม่มี ใช้วันที่รับเงินล่าสุดแทน) */
   closedAt?: Date | null;
+  /** วันที่ไปรับของคืน (กรอกจากหน้าจัดการสถานะ) */
+  returnedAt?: Date | null;
   deletedAt?: Date | null;
 };
 
@@ -139,8 +141,8 @@ export async function getContract(id: number) {
   if (!found) return null;
   const { _id, ...doc } = found;
   const payments = await db
-    .collection<{ contractId: ObjectId; legacyId: number; seq: number; amount: number; status: "paid" | "pending"; dueDate: Date | null; paidAt: Date | null; receiptNumber: string | null; slipId?: string | null }>("payments")
-    .find({ contractId: _id }, { projection: { _id: 0, legacyId: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, receiptNumber: 1, slipId: 1 } })
+    .collection<{ contractId: ObjectId; legacyId: number; seq: number; amount: number; status: "paid" | "pending"; dueDate: Date | null; paidAt: Date | null; receiptNumber: string | null; slipId?: string | null; notes?: string | null }>("payments")
+    .find({ contractId: _id }, { projection: { _id: 0, legacyId: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, receiptNumber: 1, slipId: 1, notes: 1 } })
     .sort({ seq: 1 })
     .toArray();
   return { doc, payments };
