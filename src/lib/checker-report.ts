@@ -11,8 +11,8 @@ export type ReportStatus = "paid" | "pending" | "overdue";
 
 export type ReportRow = {
   key: string; dueDate: Date | null;
-  /** วันนัดเก็บตามสัญญา ("เก็บทุกวันที่") ในเดือนของรายงาน — ใช้แสดงผลเท่านั้น สถานะเกินกำหนดยังคิดจาก dueDate */ collectDate: Date | null;
-  paidAt: Date | null; seq: number; amount: number; collected: number; receipt: string | null; status: ReportStatus;
+  /** วันนัดเก็บที่บันทึกในสัญญา (คงที่ ไม่เปลี่ยนตามเดือนของรายงาน) — ใช้แสดงผลเท่านั้น สถานะเกินกำหนดคิดจาก dueDate */ collectDate: Date | null;
+  seq: number; amount: number; collected: number; receipt: string | null; status: ReportStatus;
   contractId: number; contractNumber: string; customer: string; balance: number; slipId: string | null;
   /** นับเพียว น้ำเงิน: 1 เมื่อเก็บเงินได้แล้ว */ countBlue: number;
   /** P ดำ: ขึ้นทุกแถวเมื่อถึงเดือนนั้นแล้ว (พร้อมกับ P น้ำเงิน) */ pBlack: boolean;
@@ -52,17 +52,10 @@ async function loadChecker(checkerId: number) {
   // ชื่อเช็คเกอร์กับสัญญาของเขาไม่ขึ้นต่อกัน → ยิงพร้อมกัน
   const [person, contracts] = await Promise.all([
     db.collection("staff").findOne({ source: "checker", legacyId: checkerId, deletedAt: null }, { projection: { fullName: 1 } }),
-    db.collection("contracts").find({ deletedAt: null, "staff.inspector.legacyId": checkerId }, { projection: { legacyId: 1, contractNumber: 1, "customer.fullName": 1, "ledger.balanceCalc": 1, contractDate: 1, "plan.endDate": 1, "plan.collectDay": 1, "plan.collectionDate": 1 } }).toArray(),
+    db.collection("contracts").find({ deletedAt: null, "staff.inspector.legacyId": checkerId }, { projection: { legacyId: 1, contractNumber: 1, "customer.fullName": 1, "ledger.balanceCalc": 1, contractDate: 1, "plan.endDate": 1, "plan.collectionDate": 1, "plan.dueDate": 1 } }).toArray(),
   ]);
   if (!person) return null;
   return { db, name: person.fullName as string, contracts, ids: contracts.map((c) => c._id as ObjectId) };
-}
-
-/** วันนัดเก็บตามสัญญาในเดือนที่กำหนด: collectDay (ฟอร์มใหม่) หรือวันที่ของ collectionDate (ระบบเดิม); เดือนที่สั้นกว่าใช้วันสุดท้ายของเดือน */
-function collectDateIn(plan: { collectDay?: number | null; collectionDate?: Date | null } | undefined, y: number, mo: number) {
-  const day = plan?.collectDay ?? (plan?.collectionDate ? new Date(plan.collectionDate.getTime() + 7 * 3600_000).getUTCDate() : null);
-  if (!day) return null;
-  return bangkokDate(y, mo, Math.min(day, new Date(Date.UTC(y, mo + 1, 0)).getUTCDate()));
 }
 
 const byContractNumber = new Intl.Collator("en", { numeric: true });
@@ -104,7 +97,7 @@ export async function getCheckerMonth(checkerId: number, ym: string, q: string, 
   const today = todayBkk();
   const all = await db.collection("payments").find(
     { contractId: { $in: ids }, seq: { $gt: 0 }, dueDate: { $gte: r.from, $lt: r.to } },
-    { projection: { contractId: 1, contractNumber: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, receiptNumber: 1, slipId: 1, legacyId: 1 } },
+    { projection: { contractId: 1, contractNumber: 1, seq: 1, amount: 1, status: 1, dueDate: 1, receiptNumber: 1, slipId: 1, legacyId: 1 } },
   ).sort({ dueDate: 1, seq: 1 }).toArray();
   // เลขที่สัญญาน้อย → มาก แบบตัวเลข (F999 มาก่อน F1000); สัญญาเดียวกันคงลำดับตามวันครบกำหนด/งวด
   all.sort((a, b) => byContractNumber.compare(byId.get(String(a.contractId))?.contractNumber ?? "", byId.get(String(b.contractId))?.contractNumber ?? ""));
@@ -120,7 +113,7 @@ export async function getCheckerMonth(checkerId: number, ym: string, q: string, 
     if (term && !(numRe!.test(c.contractNumber ?? "") || nameRe!.test(c.customer?.fullName ?? ""))) continue;
     const paid = p.status === "paid";
     rows.push({
-      key: String(p.legacyId), dueDate: p.dueDate, collectDate: collectDateIn(c.plan, r.y, r.mo) ?? p.dueDate, paidAt: p.paidAt ?? null, seq: p.seq, amount: p.amount ?? 0, collected: paid ? (p.amount ?? 0) : 0, receipt: p.receiptNumber ?? null,
+      key: String(p.legacyId), dueDate: p.dueDate, collectDate: c.plan?.collectionDate ?? c.plan?.dueDate ?? null, seq: p.seq, amount: p.amount ?? 0, collected: paid ? (p.amount ?? 0) : 0, receipt: p.receiptNumber ?? null,
       status: paid ? "paid" : p.dueDate && p.dueDate < today ? "overdue" : "pending",
       contractId: c.legacyId, contractNumber: c.contractNumber, customer: c.customer?.fullName ?? "-", balance: c.ledger?.balanceCalc ?? 0, slipId: p.slipId ?? null,
       countBlue: paid ? 1 : 0, pBlack: reached, pBlue: reached ? 1 : 0,

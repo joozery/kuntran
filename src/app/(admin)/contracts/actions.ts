@@ -211,7 +211,7 @@ export async function createContract(formData: FormData): Promise<{ ok: true; id
       guarantorId: guarantor?._id ?? null, guarantor: guarantor ? { fullName: guarantor.fullName ?? guar!.name, phone: guar!.phones[0] ?? null, nickname: guar!.nickname } : null,
       productId: stock._id,
       product: { name: stock.name as string, category: (stock.category as string | null) ?? null, model: text(formData.get("model"), 100), serialNumber: text(formData.get("serial_no"), 100), description: null, legacyProductId: stock.legacyId as number, price },
-      plan: { total, downPayment: down, installmentAmount, periods, remaining: Math.round((total - down) * 100) / 100, startDate: contractDate, endDate: null as Date | null, collectionDate: null, dueDate: null, collectDay },
+      plan: { total, downPayment: down, installmentAmount, periods, remaining: Math.round((total - down) * 100) / 100, startDate: contractDate, endDate: null as Date | null, collectionDate: null as Date | null, dueDate: null, collectDay },
       staff: { salesperson: sales, inspector: checker, collector },
       notes: null, dataIssues: [] as string[], createdAt: now, updatedAt: now, deletedAt: null,
     };
@@ -225,6 +225,7 @@ export async function createContract(formData: FormData): Promise<{ ok: true; id
         dueDate: bangkokDate(y, mo, Math.min(collectDay, daysInMonth(y, mo))), paidAt: null, notes: `งวดที่ ${i + 1}`, receiptNumber: null, checker: null, dataIssues: [] as string[], createdAt: now,
       };
     });
+    contract.plan.collectionDate = schedule[0].dueDate as Date; // วันนัดเก็บครั้งแรก (งวดที่ 1)
     contract.plan.endDate = schedule[schedule.length - 1].dueDate as Date;
     // เงินดาวน์ = งวดที่ 0 (ชำระแล้วในวันทำสัญญา) — งวดผ่อนเริ่มนับที่งวด 1 ต่อจากนี้
     if (down > 0) {

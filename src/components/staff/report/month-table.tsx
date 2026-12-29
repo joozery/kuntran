@@ -23,7 +23,7 @@ function MobileRow({ r }: { r: ReportRow }) {
         <div className="rounded-xl bg-canvas p-2"><dt className="text-muted">เก็บได้</dt><dd className="font-semibold text-emerald-600">{baht(r.collected)}</dd></div>
         <div className="rounded-xl bg-canvas p-2"><dt className="text-muted">คงเหลือ</dt><dd className="font-semibold text-red-600">{baht(r.balance)}</dd></div>
       </dl>
-      <p className="mt-1 text-xs text-muted">นัดเก็บ {dmy(r.collectDate)} · งวด {r.seq}{r.paidAt ? ` · เก็บจริง ${dmy(r.paidAt)}` : ""}</p>
+      <p className="mt-1 text-xs text-muted">นัดเก็บ {dmy(r.collectDate)} · งวด {r.seq}</p>
     </li>
   );
 }
@@ -35,7 +35,6 @@ function TableRow({ r, n }: { r: ReportRow; n: number }) {
       <td className={TD}><Link href={`/contracts/${r.contractId}/schedule`} className="font-medium text-blue-700 hover:underline">{r.contractNumber}</Link></td>
       <td className={TD}>{r.customer}</td>
       <td className={TD}>{dmy(r.collectDate)}</td>
-      <td className={TD}>{dmy(r.paidAt)}</td>
       <td className={cn(TD, "text-center font-bold text-blue-700")}>{r.countBlue ? r.countBlue : <Dash />}</td>
       <td className={cn(TD, "text-center")}><Dash /></td>
       <td className={cn(TD, "text-center font-bold")}>{r.pBlack ? "P" : <Dash />}</td>
@@ -60,10 +59,10 @@ export function MonthTable({ rows, offset, page, pages, empty, hrefOf }: { rows:
     <>
       <ul className="space-y-2 p-3 md:hidden">{rows.map((r) => <MobileRow key={r.key} r={r} />)}</ul>
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[1100px] text-left text-sm">
+        <table className="w-full min-w-[1000px] text-left text-sm">
           <thead>
             <tr>
-              <th className={th}>ลำดับ</th><th className={th}>เลขที่<br />สัญญา</th><th className={th}>ชื่อ-สกุล</th><th className={th}>วันนัดเก็บ</th><th className={th}>วันนัดเก็บ<br />จริง</th>
+              <th className={th}>ลำดับ</th><th className={th}>เลขที่<br />สัญญา</th><th className={th}>ชื่อ-สกุล</th><th className={th}>วันนัดเก็บ</th>
               {colour("นับเพียว", "น้ำเงิน", "text-blue-700")}{colour("นับเพียว", "แดง", "text-red-600")}{colour("P", "ดำ", "")}{colour("P", "แดง", "text-red-600")}{colour("P", "น้ำเงิน", "text-blue-700")}
               {HEADS.map((h) => <th key={h.a} className={th}>{h.a}{h.b && <><br />{h.b}</>}</th>)}
             </tr>
