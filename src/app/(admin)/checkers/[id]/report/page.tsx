@@ -27,7 +27,7 @@ async function Content({ params, searchParams }: { params: PageProps<"/checkers/
           <Button asChild variant="outline" size="sm"><Link href="/checkers"><ArrowLeft className="size-4" />กลับ</Link></Button>
           <div>
             <h2 className="text-xl font-bold">รายงานค่างวด · {d.name}</h2>
-            <p className="text-sm text-muted">เลือกเดือนเพื่อดูงวดที่ครบกำหนด จาก {num(d.contractCount)} สัญญาที่เป็นผู้ตรวจสอบ</p>
+            <p className="text-sm text-muted">เลือกเดือนเพื่อดูการ์ดที่ต้องเก็บ จาก {num(d.contractCount)} สัญญาที่เป็นผู้ตรวจสอบ</p>
           </div>
         </div>
         <FilterForm action={`/checkers/${id}/report`} className="flex items-center gap-2">

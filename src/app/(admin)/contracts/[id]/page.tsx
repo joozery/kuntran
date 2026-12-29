@@ -25,11 +25,10 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
 async function Detail({ params }: { params: PageProps<"/contracts/[id]">["params"] }) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const data = await getContract(id);
+  const [data, staff] = await Promise.all([getContract(id), getStaffOptions()]);
   if (!data) notFound();
   const { doc: c, payments } = data;
   const l = c.ledger;
-  const staff = await getStaffOptions();
 
   return (
     <div className="space-y-5">

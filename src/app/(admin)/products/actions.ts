@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { actionError, type ActionResult } from "@/lib/form";
 import { MANAGERS, requireUser } from "@/lib/auth";
 import { bangkokDate, daysInMonth, nextIds } from "@/lib/ledger";
 import { normName, type ProductDoc, type ProductStatus } from "@/lib/products";
@@ -11,8 +12,6 @@ export type ProductInput = {
   name: string; category: string; price: string; description: string; status: string;
   code?: string; shop?: string; costPrice?: string; receivedDate?: string; remarks?: string;
 };
-type Result = { ok: true } | { ok: false; error: string };
-const fail = (e: unknown): Result => ({ ok: false, error: e instanceof Error ? e.message : "เกิดข้อผิดพลาด" });
 
 function validate(d: ProductInput) {
   const name = d.name.replace(/\s+/g, " ").trim().slice(0, 300);
@@ -40,7 +39,7 @@ function validate(d: ProductInput) {
   };
 }
 
-export async function createProduct(input: ProductInput): Promise<Result> {
+export async function createProduct(input: ProductInput): Promise<ActionResult> {
   try {
     await requireUser();
     const v = validate(input);
@@ -52,10 +51,10 @@ export async function createProduct(input: ProductInput): Promise<Result> {
     await db.collection("products").insertOne({ _id: new ObjectId(), legacyId, ...v, branchId: branch?._id ?? null, createdAt: now, updatedAt: now, deletedAt: null });
     revalidatePath("/products");
     return { ok: true };
-  } catch (e) { return fail(e); }
+  } catch (e) { return actionError(e); }
 }
 
-export async function updateProduct(legacyId: number, input: ProductInput): Promise<Result> {
+export async function updateProduct(legacyId: number, input: ProductInput): Promise<ActionResult> {
   try {
     await requireUser();
     const v = validate(input);
@@ -64,11 +63,11 @@ export async function updateProduct(legacyId: number, input: ProductInput): Prom
     revalidatePath("/products");
     revalidatePath(`/products/${legacyId}`);
     return { ok: true };
-  } catch (e) { return fail(e); }
+  } catch (e) { return actionError(e); }
 }
 
 /** ลบแบบ soft delete — ห้ามลบสินค้าที่ยังมีสัญญาผูกอยู่ (กันสัญญาชี้ไปสินค้าที่หายไป) */
-export async function deleteProduct(legacyId: number): Promise<Result> {
+export async function deleteProduct(legacyId: number): Promise<ActionResult> {
   try {
     await requireUser(MANAGERS);
     const db = await getDb();
@@ -79,7 +78,7 @@ export async function deleteProduct(legacyId: number): Promise<Result> {
     await db.collection<ProductDoc>("products").updateOne({ _id: p._id }, { $set: { deletedAt: new Date() } });
     revalidatePath("/products");
     return { ok: true };
-  } catch (e) { return fail(e); }
+  } catch (e) { return actionError(e); }
 }
 
 export type ProductOption = { id: number; name: string; price: number; category: string | null; busy: boolean };

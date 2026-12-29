@@ -41,11 +41,11 @@ async function Content({ params, searchParams }: { params: PageProps<"/checkers/
         <div className="flex flex-wrap items-center justify-between gap-2 bg-blue-50 px-5 py-4">
           <div>
             <h3 className="text-lg font-bold">{TH_MONTHS[d.mo]} {d.y + 543}</h3>
-            <p className="text-sm text-ink/80">{num(s.contracts)} สัญญา | เงินต้องเก็บ: {baht(s.due)} | เงินเก็บได้: {baht(s.collected)} | ยอดเหลือผ่อน: {baht(s.remaining)}</p>
+            <p className="text-sm text-ink/80">{num(s.cards)} สัญญา | เงินต้องเก็บ: {baht(s.amount)} | เงินเก็บได้: {baht(s.collected)} | ยอดเหลือผ่อน: {baht(s.remaining)}</p>
           </div>
-          <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-medium text-blue-800">{num(d.total)} รายการ</span>
+          <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-medium text-blue-800">{num(d.total)} ใบ</span>
         </div>
-        <MonthTable rows={d.rows} offset={d.offset} page={d.page} pages={d.pages} hrefOf={hrefOf} empty={q ? "ไม่พบรายการที่ค้นหา" : "ไม่มีงวดที่ครบกำหนดในเดือนนี้"} />
+        <MonthTable rows={d.rows} offset={d.offset} page={d.page} pages={d.pages} hrefOf={hrefOf} empty={q ? "ไม่พบรายการที่ค้นหา" : "ไม่มีการ์ดในเดือนนี้"} />
       </Card>
 
       <Card className="p-0">

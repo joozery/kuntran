@@ -2,7 +2,7 @@ import type { ObjectId } from "mongodb";
 import { connection } from "next/server";
 import { getDb } from "./mongodb";
 import { requirePageUser } from "./auth";
-import { addressFilter, flexRe, stripTitle } from "./search";
+import { escapeRe, findCustomerIds, flexRe, stripTitle } from "./search";
 import { bangkokDate } from "./ledger";
 import { bangkokISO } from "./format";
 import { formatAddress, type CustomerDoc } from "./customers";
@@ -18,7 +18,6 @@ export type SalesLedgerRow = {
 };
 export type SalesLedgerQuery = { q: string; sales: number | null; checker: number | null; from: string; to: string; page: number };
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** "YYYY-MM-DD" ที่เป็นวันที่จริงเท่านั้น (กัน 2026-13-45) → เที่ยงคืนเวลาไทย */
 function parseDay(s: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -47,18 +46,8 @@ export async function listSalesLedger(opts: SalesLedgerQuery) {
       { "customer.fullName": flexRe(stripTitle(q)) },
       { "product.name": flexRe(q) },
     ];
-    // ลูกค้าที่ตรงกับเลขบัตร / เบอร์โทร / ที่อยู่ → สัญญาที่เขาเกี่ยวข้อง
-    const digits = q.replace(/[\s-]/g, "");
-    // ชื่อเล่น / นามสกุล / ชื่อ ของผู้ซื้อและผู้ค้ำ (ข้อมูลอยู่ในลูกค้า ไม่ได้อยู่ในสัญญา)
-    const nameRe = flexRe(stripTitle(q));
-    const byCustomer: Record<string, unknown>[] = [{ nickname: nameRe }, { surname: nameRe }, { name: nameRe }];
-    if (/^\d{3,}$/.test(digits)) byCustomer.push({ idCard: new RegExp("^" + digits) }, { phones: new RegExp(digits.split("").join("-?")) });
-    const addr = addressFilter(q);
-    if (addr) byCustomer.push(addr);
-    if (byCustomer.length) {
-      const ids = await cust.distinct("_id", { deletedAt: null, $or: byCustomer } as never);
-      if (ids.length) or.push({ customerId: { $in: ids } });
-    }
+    const ids = await findCustomerIds(db, q);
+    if (ids.length) or.push({ customerId: { $in: ids } });
     and.push({ $or: or });
   }
   const filter = { $and: and } as never;

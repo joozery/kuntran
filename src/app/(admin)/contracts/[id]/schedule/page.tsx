@@ -51,13 +51,12 @@ function PartyCard({ title, icon: Icon, tone, p, href }: { title: string; icon: 
 async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedule">["params"] }) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const data = await getContract(id);
+  const [data, staff] = await Promise.all([getContract(id), getStaffOptions()]);
   if (!data) notFound();
   await connection();
   const { doc: c, payments: all } = data;
   const payments = all.filter((p) => p.seq !== 0); // งวด 0 = เงินดาวน์ แยกแสดง ไม่นับเป็นงวดผ่อน
   const l = c.ledger;
-  const staff = await getStaffOptions();
   const today = new Date();
   const { buyer, guarantor } = await getParties(c);
   const collectionDate = c.plan?.collectionDate ?? c.plan?.dueDate ?? null;

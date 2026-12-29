@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { baht } from "@/lib/format";
-import type { ReportRow } from "@/lib/checker-report";
+import type { ReportRow } from "@/lib/checker-cards";
 import { dmy, num, STATUS_LABEL, STATUS_TONE } from "./format";
 
 const th = "border-b border-line px-3 py-3 text-xs font-medium text-ink/70";
@@ -23,7 +23,7 @@ function MobileRow({ r }: { r: ReportRow }) {
         <div className="rounded-xl bg-canvas p-2"><dt className="text-muted">เก็บได้</dt><dd className="font-semibold text-emerald-600">{baht(r.collected)}</dd></div>
         <div className="rounded-xl bg-canvas p-2"><dt className="text-muted">คงเหลือ</dt><dd className="font-semibold text-red-600">{baht(r.balance)}</dd></div>
       </dl>
-      <p className="mt-1 text-xs text-muted">นัดเก็บ {dmy(r.collectDate)} · งวด {r.seq}</p>
+      <p className="mt-1 text-xs text-muted">นัดเก็บ {dmy(r.collectDate)}{r.note && ` · ${r.note}`}</p>
     </li>
   );
 }
@@ -35,13 +35,14 @@ function TableRow({ r, n }: { r: ReportRow; n: number }) {
       <td className={TD}><Link href={`/contracts/${r.contractId}/schedule`} className="font-medium text-blue-700 hover:underline">{r.contractNumber}</Link></td>
       <td className={TD}>{r.customer}</td>
       <td className={TD}>{dmy(r.collectDate)}</td>
-      <td className={cn(TD, "text-center font-bold text-blue-700")}>{r.countBlue ? r.countBlue : <Dash />}</td>
+      <td className={cn(TD, "text-center font-bold text-blue-700")}>{r.counted ? 1 : <Dash />}</td>
       <td className={cn(TD, "text-center")}><Dash /></td>
-      <td className={cn(TD, "text-center font-bold")}>{r.pBlack ? "P" : <Dash />}</td>
+      <td className={cn(TD, "text-center font-bold")}>{r.isDue ? "P" : <Dash />}</td>
       <td className={cn(TD, "text-center")}><Dash /></td>
-      <td className={cn(TD, "text-center font-bold text-blue-700")}>{r.pBlue ? r.pBlue : <Dash />}</td>
-      <td className={cn(TD, "font-medium text-orange-600")}>{baht(r.amount)}</td>
-      <td className={cn(TD, "font-medium text-emerald-600")}>{baht(r.collected)}</td>
+      <td className={cn(TD, "text-center font-bold text-blue-700")}>{r.isDue ? 1 : <Dash />}</td>
+      <td className={cn(TD, "font-medium text-orange-600")}>{r.amount ? baht(r.amount) : <Dash />}</td>
+      <td className={cn(TD, "font-medium text-emerald-600")}>{r.collected ? baht(r.collected) : <Dash />}</td>
+      <td className={TD}>{r.note ? <span className="rounded bg-yellow-200 px-1.5 py-0.5 text-xs font-medium">{r.note}</span> : <Dash />}</td>
       <td className={TD}><Badge s={r.status} /></td>
       <td className={cn(TD, "font-medium text-red-600")}>{baht(r.balance)}</td>
     </tr>
@@ -49,7 +50,7 @@ function TableRow({ r, n }: { r: ReportRow; n: number }) {
 }
 
 const HEADS: { a: string; b?: string; tone?: string }[] = [
-  { a: "เงินต้อง", b: "เก็บ" }, { a: "เงินเก็บ", b: "ได้" }, { a: "สถานะ" }, { a: "เงินคง", b: "เหลือ" },
+  { a: "เงินต้อง", b: "เก็บ" }, { a: "เงินเก็บ", b: "ได้" }, { a: "หมายเหตุ" }, { a: "สถานะ" }, { a: "เงินคง", b: "เหลือ" },
 ];
 
 export function MonthTable({ rows, offset, page, pages, empty, hrefOf }: { rows: ReportRow[]; offset: number; page: number; pages: number; empty: string; hrefOf: (p: number) => string }) {
@@ -57,7 +58,7 @@ export function MonthTable({ rows, offset, page, pages, empty, hrefOf }: { rows:
   const colour = (a: string, b: string, tone: string, bold = true) => <th className={cn(th, "text-center", bold && "font-bold", tone)}>{a}<br /><span className="font-normal">{b}</span></th>;
   return (
     <>
-      <ul className="space-y-2 p-3 md:hidden">{rows.map((r) => <MobileRow key={r.key} r={r} />)}</ul>
+      <ul className="space-y-2 p-3 md:hidden">{rows.map((r) => <MobileRow key={r.contractId} r={r} />)}</ul>
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full min-w-[1000px] text-left text-sm">
           <thead>
@@ -67,7 +68,7 @@ export function MonthTable({ rows, offset, page, pages, empty, hrefOf }: { rows:
               {HEADS.map((h) => <th key={h.a} className={th}>{h.a}{h.b && <><br />{h.b}</>}</th>)}
             </tr>
           </thead>
-          <tbody>{rows.map((r, i) => <TableRow key={r.key} r={r} n={offset + i + 1} />)}</tbody>
+          <tbody>{rows.map((r, i) => <TableRow key={r.contractId} r={r} n={offset + i + 1} />)}</tbody>
         </table>
       </div>
       {pages > 1 && (

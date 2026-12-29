@@ -1,9 +1,11 @@
-import type { Filter } from "mongodb";
+import type { Filter, ObjectId } from "mongodb";
 import { connection } from "next/server";
 import { requirePageUser } from "./auth";
 import { getDb } from "./mongodb";
+import { escapeRe } from "./search";
 
 export type ContractStatus = "active" | "completed" | "closed";
+export const STATUSES: ContractStatus[] = ["active", "completed", "closed"];
 export const PAGE_SIZE = 20;
 export const STATUS_LABEL: Record<ContractStatus, string> = { active: "กำลังผ่อน", completed: "ผ่อนครบ", closed: "ปิดสัญญา" };
 
@@ -24,10 +26,10 @@ export type ContractDoc = {
   notes: string | null;
   customer: { fullName: string | null; phone: string | null; nickname: string | null };
   guarantor: { fullName: string | null; phone: string | null } | null;
-  product: { name: string | null; category: string | null; model: string | null; serialNumber: string | null };
+  product: { name: string | null; category: string | null; model: string | null; serialNumber: string | null; price?: number | null };
   plan: {
     total: number | null; downPayment: number | null; remaining: number | null; installmentAmount: number | null; periods: number | null;
-    startDate: Date | null; endDate: Date | null; collectionDate?: Date | null; dueDate?: Date | null;
+    startDate: Date | null; endDate: Date | null; collectionDate?: Date | null; dueDate?: Date | null; collectDay?: number | null;
   };
   staff: { salesperson: Staff; inspector: Staff; collector: Staff };
   ledger?: { paidTotal: number; paidCount: number; pendingCount: number; installmentCount: number; balanceCalc: number; lastPaidAt: Date | null; nextDueAt: Date | null };
@@ -58,7 +60,6 @@ export type ContractRow = {
   hasIssues: boolean;
 };
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** ซ่อนสัญญาที่ถูกลบ (soft delete) */
 const notDeleted: Filter<ContractDoc> = { deletedAt: null };
@@ -127,11 +128,12 @@ export async function getContract(id: number) {
   await connection();
   await requirePageUser();
   const db = await getDb();
-  const doc = await db.collection<ContractDoc>("contracts").findOne({ legacyId: id, ...notDeleted }, { projection: { _id: 0 } });
-  if (!doc) return null;
+  const found = await db.collection<ContractDoc>("contracts").findOne({ legacyId: id, ...notDeleted }, { projection: {} });
+  if (!found) return null;
+  const { _id, ...doc } = found;
   const payments = await db
-    .collection<{ legacyId: number; seq: number; amount: number; status: "paid" | "pending"; dueDate: Date | null; paidAt: Date | null; receiptNumber: string | null; slipId?: string | null }>("payments")
-    .find({ contractNumber: doc.contractNumber }, { projection: { _id: 0, legacyId: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, receiptNumber: 1, slipId: 1 } })
+    .collection<{ contractId: ObjectId; legacyId: number; seq: number; amount: number; status: "paid" | "pending"; dueDate: Date | null; paidAt: Date | null; receiptNumber: string | null; slipId?: string | null }>("payments")
+    .find({ contractId: _id }, { projection: { _id: 0, legacyId: 1, seq: 1, amount: 1, status: 1, dueDate: 1, paidAt: 1, receiptNumber: 1, slipId: 1 } })
     .sort({ seq: 1 })
     .toArray();
   return { doc, payments };

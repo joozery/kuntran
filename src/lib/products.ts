@@ -1,6 +1,7 @@
 import type { Filter, ObjectId } from "mongodb";
 import { connection } from "next/server";
 import { getDb } from "./mongodb";
+import { escapeRe } from "./search";
 import { requirePageUser } from "./auth";
 import type { ContractStatus } from "./contracts";
 import { bangkokISO } from "./format";
@@ -28,7 +29,6 @@ export type ProductRow = {
 export type StockTotals = { received: number; sold: number; remaining: number; costTotal: number; costSold: number; costRemaining: number };
 
 export const normName = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** ค้นหาแบบ "มีคำนี้อยู่ในชื่อ" (ชื่อสินค้ามักมีรุ่น/S/N ต่อท้าย) — สินค้าเพียงไม่กี่พันรายการ สแกนได้เร็ว */
 function base(q: string): Filter<ProductDoc> {
@@ -44,37 +44,30 @@ export async function listProducts(opts: { q: string; filter: ProductFilter; pag
   const products = db.collection<ProductDoc>("products");
   const contracts = db.collection("contracts");
 
-  // สินค้าที่มีสัญญาผูกอยู่ (ไม่นับสัญญาที่ถูกลบ)
-  const soldIds = (await contracts.distinct("productId", { productId: { $ne: null }, deletedAt: null })) as ObjectId[];
-  const b = base(opts.q);
-  const filter: Filter<ProductDoc> =
-    opts.filter === "sold" ? { ...b, _id: { $in: soldIds } } : opts.filter === "available" ? { ...b, _id: { $nin: soldIds } } : b;
-
-  const sumCost = async (f: Filter<ProductDoc>) =>
-    (await products.aggregate<{ s: number }>([{ $match: f }, { $group: { _id: null, s: { $sum: { $ifNull: ["$costPrice", 0] } } } }]).toArray())[0]?.s ?? 0;
-
-  const [docs, total, nSold, nAll, nSoldInFilter, costTotal, costSold] = await Promise.all([
-    products.find(filter).sort({ legacyId: -1 }).skip((opts.page - 1) * PRODUCT_PAGE_SIZE).limit(PRODUCT_PAGE_SIZE).toArray(),
-    products.countDocuments(filter),
-    products.countDocuments({ ...b, _id: { $in: soldIds } }),
-    products.countDocuments(b),
-    products.countDocuments({ $and: [filter, { _id: { $in: soldIds } }] }),
-    sumCost(filter),
-    sumCost({ $and: [filter, { _id: { $in: soldIds } }] }),
+  // ดึงแค่ _id + ต้นทุน มานับแท็บ/รวมยอด/แบ่งหน้าในหน่วยความจำ (ลดรอบเดินทางไปฐานข้อมูล)
+  const [soldIds, matched] = await Promise.all([
+    contracts.distinct("productId", { productId: { $ne: null }, deletedAt: null }), // สินค้าที่มีสัญญาผูกอยู่ (ไม่นับสัญญาที่ถูกลบ)
+    products.find(base(opts.q), { projection: { _id: 1, costPrice: 1 }, batchSize: 20_000 }).sort({ legacyId: -1 }).toArray(),
   ]);
+  const soldSet = new Set(soldIds.map(String));
+  const all = matched.map((p) => ({ _id: p._id, cost: p.costPrice ?? 0, sold: soldSet.has(String(p._id)) }));
+  const sold = all.filter((p) => p.sold), available = all.filter((p) => !p.sold);
+  const view = opts.filter === "sold" ? sold : opts.filter === "available" ? available : all;
+  const soldInView = view.filter((p) => p.sold);
+  const sumCost = (list: typeof all) => list.reduce((t, p) => t + p.cost, 0);
+  const total = view.length, costTotal = sumCost(view), costSold = sumCost(soldInView);
+  const ids = view.slice((opts.page - 1) * PRODUCT_PAGE_SIZE, opts.page * PRODUCT_PAGE_SIZE).map((p) => p._id);
 
   // สัญญาที่ผูกกับสินค้า: นับจำนวน + เอาสัญญาล่าสุดมาแสดง (เลขที่สัญญา / วันที่ขาย)
-  const counts = new Map<string, { n: number; no: string | null; date: Date | null }>();
-  if (docs.length) {
-    const agg = await contracts
-      .aggregate<{ _id: ObjectId; n: number; no: string | null; date: Date | null }>([
-        { $match: { productId: { $in: docs.map((d) => d._id) }, deletedAt: null } },
-        { $sort: { contractDate: -1 } },
-        { $group: { _id: "$productId", n: { $sum: 1 }, no: { $first: "$contractNumber" }, date: { $first: "$contractDate" } } },
-      ])
-      .toArray();
-    for (const a of agg) counts.set(String(a._id), a);
-  }
+  const [docs, linked] = ids.length ? await Promise.all([
+    products.find({ _id: { $in: ids } }).sort({ legacyId: -1 }).toArray(),
+    contracts.aggregate<{ _id: ObjectId; n: number; no: string | null; date: Date | null }>([
+      { $match: { productId: { $in: ids }, deletedAt: null } },
+      { $sort: { contractDate: -1 } },
+      { $group: { _id: "$productId", n: { $sum: 1 }, no: { $first: "$contractNumber" }, date: { $first: "$contractDate" } } },
+    ]).toArray(),
+  ]) : [[], []];
+  const counts = new Map(linked.map((a) => [String(a._id), a]));
 
   const rows: ProductRow[] = docs.map((d) => ({
     id: d.legacyId, name: d.name, category: d.category, price: d.price ?? 0, status: d.status ?? "active", description: d.description,
@@ -83,10 +76,10 @@ export async function listProducts(opts: { q: string; filter: ProductFilter; pag
     contractNumber: counts.get(String(d._id))?.no ?? null, soldDate: bangkokISO(counts.get(String(d._id))?.date),
   }));
   const stock: StockTotals = {
-    received: total, sold: nSoldInFilter, remaining: total - nSoldInFilter,
+    received: total, sold: soldInView.length, remaining: total - soldInView.length,
     costTotal, costSold, costRemaining: costTotal - costSold,
   };
-  return { rows, stock, total, pages: Math.max(1, Math.ceil(total / PRODUCT_PAGE_SIZE)), tabs: { all: nAll, sold: nSold, available: nAll - nSold } };
+  return { rows, stock, total, pages: Math.max(1, Math.ceil(total / PRODUCT_PAGE_SIZE)), tabs: { all: all.length, sold: sold.length, available: available.length } };
 }
 
 export async function getProduct(legacyId: number) {

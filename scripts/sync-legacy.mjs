@@ -1,59 +1,63 @@
-// ซิงก์ "เฉพาะที่เพิ่มใหม่" จากระบบเดิมเข้า MongoDB — ไม่เขียนทับของที่มีอยู่
+// ซิงก์ข้อมูลจากระบบเดิมเข้า MongoDB — รันซ้ำได้เรื่อยๆ ระหว่างที่ยังใช้สองระบบคู่กัน
 //
-//   node --env-file=.env.local scripts/sync-legacy.mjs           # ดูตัวอย่าง (ไม่เขียน)
-//   node --env-file=.env.local scripts/sync-legacy.mjs --write   # เขียนจริง
+//   node --env-file=.env.local scripts/sync-legacy.mjs             # ดูอย่างเดียว (ไม่เขียน)
+//   node --env-file=.env.local scripts/sync-legacy.mjs --verbose   # ดูอย่างเดียว + รายการทุกบรรทัด
+//   node --env-file=.env.local scripts/sync-legacy.mjs --write     # สำรองลง backups/ แล้วเขียนจริง
 //
-// ทำ 4 อย่าง
-//  1) ลูกค้าใหม่ → ถ้าเลขบัตรตรงกับคนที่มีอยู่ หรือ ชื่อเดียวกัน+เบอร์/ที่อยู่ตรงกัน (กติกาเดียวกับ merge-customers) จะผูกกับคนเดิม ไม่สร้างซ้ำ
-//  2) สัญญาใหม่ (ที่ legacyId ยังไม่มี) + ตารางงวดของสัญญานั้น + ledger
-//  3) สถานะสัญญาที่ระบบเดิมปิดแล้ว (closed/completed) แต่ที่นี่ยัง active → อัปเดตสถานะ
-//  4) ไม่แตะสัญญา/ลูกค้า/งวดที่มีอยู่แล้ว (กันทับสิ่งที่แก้หรือสร้างในระบบนี้)
+//  1) ลูกค้าใหม่ → ถ้าเป็นคนเดียวกับที่มีอยู่ (เลขบัตร หรือ ชื่อ+เบอร์/ที่อยู่) จะผูกกับคนเดิม
+//  2) สัญญาใหม่ + ตารางงวด (แยกเงินดาวน์เป็นงวดที่ 0)
+//  3) สัญญาที่มีอยู่: งวดที่จ่ายเพิ่ม ข้อมูลที่ระบบเดิมแก้ และสถานะปิด/ผ่อนครบ
+//  สิ่งที่แก้ในระบบนี้จะไม่ถูกทับ: ช่องสัญญาเทียบกับค่าของระบบเดิมครั้งก่อน (collection legacy_sync), งวดที่รับชำระที่นี่มี recordedAt
+//  กติกาทั้งหมดอยู่ใน scripts/lib/legacy-rules.mjs
+import fs from "node:fs";
 import { MongoClient, ObjectId } from "mongodb";
+import { baseline, clean, date, diffContract, diffPayments, ledgerOf, num, round2, sane, splitDownPayment, toRows } from "./lib/legacy-rules.mjs";
 
-const WRITE = process.argv.includes("--write");
+const WRITE = process.argv.includes("--write"), VERBOSE = process.argv.includes("--verbose");
 const API = process.env.LEGACY_API;
+const CONCURRENCY = 12;
 
-const clean = (v) => { if (v === null || v === undefined) return null; const s = String(v).trim(); return s === "" || s === "-" || s === "--" ? null : s; };
-const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
-const date = (v) => {
-  if (!v) return null;
-  const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return null;
-  if (d.getUTCFullYear() > 2400) d.setUTCFullYear(d.getUTCFullYear() - 543);
-  return d;
-};
-const sane = (d) => d && d.getUTCFullYear() >= 2015 && d.getUTCFullYear() <= 2035;
 const norm = (s) => (s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 const digits = (s) => (s ?? "").replace(/\D/g, "");
-const round2 = (n) => Math.round(n * 100) / 100;
-const get = async (path) => { const r = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(`${path} -> ${r.status}`); const j = await r.json(); return j.data ?? j; };
+const baht = (n) => round2(n).toLocaleString("en-US");
+const list = (items, f) => { for (const x of VERBOSE ? items : items.slice(0, 5)) console.log("    " + f(x)); if (!VERBOSE && items.length > 5) console.log(`    … อีก ${items.length - 5} (ดูทั้งหมด: --verbose)`); };
+const get = async (path) => {
+  for (let t = 1; ; t++) {
+    try {
+      const r = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(90_000) });
+      if (!r.ok) throw new Error(`${path} -> ${r.status}`);
+      const j = await r.json();
+      return j.data ?? j;
+    } catch (e) { if (t === 3) throw e; await new Promise((r) => setTimeout(r, 500 * t)); }
+  }
+};
 const addrKey = (a) => (a?.line && a?.subdistrict ? [a.line, a.moo, a.subdistrict, a.district].map(norm).join("|") : null);
 
 console.log(`mode: ${WRITE ? "WRITE" : "DRY-RUN"}`);
 const client = new MongoClient(process.env.MONGODB_URI);
 await client.connect();
 const db = client.db(process.env.MONGODB_DB);
-const cuCol = db.collection("customers"), ctCol = db.collection("contracts"), payCol = db.collection("payments");
+const cuCol = db.collection("customers"), ctCol = db.collection("contracts"), payCol = db.collection("payments"), syncCol = db.collection("legacy_sync");
+const now = new Date();
 
-const [customersSrc, contractsSrc] = await Promise.all([get("/customers"), get("/installments")]);
-console.log(`legacy: customers=${customersSrc.length} contracts=${contractsSrc.length}`);
+const all = (col, q = {}, o = {}) => col.find(q, { batchSize: 20_000, ...o }).toArray();
+const [customersSrc, contractsSrc, branchRows, prods, allCust, mineContracts, baseRows] = await Promise.all([
+  get("/customers"), get("/installments"), all(db.collection("branches")),
+  all(db.collection("products"), { deletedAt: null }, { projection: { legacyId: 1, name: 1, nameKey: 1 } }), all(cuCol), all(ctCol), all(syncCol),
+]);
+console.log(`legacy: customers=${customersSrc.length} contracts=${contractsSrc.length} · ours: customers=${allCust.length} contracts=${mineContracts.length}`);
 
-// ---------- ข้อมูลที่มีอยู่ ----------
-const branches = new Map((await db.collection("branches").find({}, { projection: { legacyId: 1 } }).toArray()).map((b) => [b.legacyId, b._id]));
-const prods = await db.collection("products").find({ deletedAt: null }, { projection: { legacyId: 1, name: 1, nameKey: 1 } }).toArray();
+const branches = new Map(branchRows.map((b) => [b.legacyId, b._id]));
 const prodByLegacy = new Map(prods.map((p) => [p.legacyId, p]));
 const prodByKey = new Map(); for (const p of prods) if (!prodByKey.has(p.nameKey)) prodByKey.set(p.nameKey, p._id);
-
-const allCust = await cuCol.find({}).toArray();
 const liveCust = allCust.filter((c) => !c.deletedAt);
-const custIdByLegacy = new Map(); // legacyId (รวมรายการที่ถูกรวมไปแล้ว) → _id ของคนที่ใช้งานอยู่
-for (const c of allCust) custIdByLegacy.set(c.legacyId, c.mergedInto ?? c._id);
+const custIdByLegacy = new Map(allCust.map((c) => [c.legacyId, c.mergedInto ?? c._id])); // รวมรายการที่ถูกรวมไปแล้ว → คนที่ใช้งานอยู่
 const custById = new Map(liveCust.map((c) => [String(c._id), c]));
 const byIdCard = new Map(liveCust.filter((c) => c.idCard).map((c) => [c.idCard, c]));
 const byName = new Map(); for (const c of liveCust) { const k = norm(c.fullName); if (k) (byName.get(k) ?? byName.set(k, []).get(k)).push(c); }
-const haveContract = new Set((await ctCol.distinct("legacyId")).map(Number));
-const haveNumbers = new Set(await ctCol.distinct("contractNumber"));
-const now = new Date();
+const mineById = new Map(mineContracts.map((c) => [c.legacyId, c]));
+const haveNumbers = new Set(mineContracts.map((c) => c.contractNumber));
+const baseById = new Map(baseRows.map((b) => [b._id, b.fields]));
 
 // ---------- 1) ลูกค้าใหม่ ----------
 const newCust = customersSrc.filter((c) => !custIdByLegacy.has(c.id)).sort((a, b) => a.id - b.id);
@@ -94,14 +98,19 @@ for (const c of newCust) {
   const k = norm(fullName); (byName.get(k) ?? byName.set(k, []).get(k)).push(doc);
 }
 console.log(`\n[1] ลูกค้าใหม่ ${newCust.length}: สร้างใหม่ ${toInsertCust.length} · ผูกกับคนเดิม ${linked.length}`);
-for (const l of linked) console.log(`    ${l.name} (#${l.legacy}) → คนเดิม #${l.to} [${l.why}]`);
-for (const d of toInsertCust) console.log(`    + ${d.fullName} (#${d.legacyId})`);
+list(linked, (l) => `${l.name} (#${l.legacy}) → คนเดิม #${l.to} [${l.why}]`);
+list(toInsertCust, (d) => `+ ${d.fullName} (#${d.legacyId})`);
+
+// ---------- ตารางงวดจากระบบเดิม ----------
+// ข้ามสัญญาที่ปิดแล้วทั้งสองฝั่งและไม่ถูกแก้หลังจากที่เรามี
+const need = contractsSrc.filter((r) => { const m = mineById.get(r.id); return !m || m.status === "active" || r.status === "active" || date(r.updatedAt) > m.updatedAt; });
+const payments = new Map(), queue = [...need];
+await Promise.all(Array.from({ length: CONCURRENCY }, async () => { while (queue.length) { const r = queue.pop(); payments.set(r.id, await get(`/installments/${r.id}/payments`)); } }));
+console.log(`\nดึงตารางงวดแล้ว ${payments.size} สัญญา`);
 
 // ---------- 2) สัญญาใหม่ ----------
-const newContracts = contractsSrc.filter((r) => !haveContract.has(r.id)).sort((a, b) => a.id - b.id);
-const contractDocs = [];
-const skip = [];
-for (const r of newContracts) {
+const contractDocs = [], skip = [], insertPay = [];
+for (const r of contractsSrc.filter((x) => !mineById.has(x.id)).sort((a, b) => a.id - b.id)) {
   if (haveNumbers.has(clean(r.contractNumber))) { skip.push(`${r.contractNumber}: เลขที่สัญญาซ้ำกับของที่มีอยู่`); continue; }
   const cid = custIdByLegacy.get(r.customerId);
   if (!cid) { skip.push(`${r.contractNumber}: ไม่พบผู้ซื้อ (#${r.customerId})`); continue; }
@@ -142,92 +151,114 @@ for (const r of newContracts) {
     },
     notes: clean(r.notes), dataIssues: issues, createdAt: date(r.createdAt) ?? now, updatedAt: date(r.updatedAt) ?? now, deletedAt: null,
   });
+
+  const c = contractDocs.at(-1), rows = toRows(payments.get(r.id));
+  splitDownPayment(c, rows);
+  c.ledger = ledgerOf(c.plan, rows);
+  if (c.status === "active") c.plan.remaining = c.ledger.balanceCalc;
+  for (const p of rows) insertPay.push({ _id: new ObjectId(), ...p, contractId: c._id, contractNumber: c.contractNumber });
 }
-console.log(`\n[2] สัญญาใหม่ ${newContracts.length}: เพิ่ม ${contractDocs.length} · ข้าม ${skip.length}`);
-for (const d of contractDocs) console.log(`    + ${d.contractNumber} ${d.customer.fullName} | ผู้ค้ำ ${d.guarantor?.fullName ?? "-"} | ${d.plan.total} ผ่อน ${d.plan.periods} งวด | ${d.dataIssues.join(",") || "ไม่มีปัญหา"}`);
+console.log(`\n[2] สัญญาใหม่ ${contractDocs.length + skip.length}: เพิ่ม ${contractDocs.length} (${insertPay.length} งวด) · ข้าม ${skip.length}`);
+list(contractDocs, (d) => `+ ${d.contractNumber} ${d.customer.fullName} | ${baht(d.plan.total)} ผ่อน ${d.plan.periods} งวด | ${d.dataIssues.join(",") || "ไม่มีปัญหา"}`);
 for (const s of skip) console.log("    ! ข้าม", s);
 
-// ตารางงวดของสัญญาใหม่
-const payments = [], ledgers = [];
-for (const c of contractDocs) {
-  const list = await get(`/installments/${c.legacyId}/payments`);
-  const startIdx = payments.length;
-  let paidTotal = 0, paidCount = 0, pendingCount = 0, lastPaidAt = null, nextDueAt = null, scheduledTotal = 0;
-  [...list].sort((a, b) => (new Date(a.dueDate ?? 0) - new Date(b.dueDate ?? 0)) || a.id - b.id).forEach((p, idx) => {
-    const issues = [];
-    const amount = num(p.amount) ?? 0, status = p.status === "paid" ? "paid" : "pending", dueDate = date(p.dueDate);
-    let paidAt = status === "paid" ? date(p.paymentDate) : null;
-    if (status === "paid" && !sane(paidAt)) { issues.push("paid_date_invalid"); paidAt = null; }
-    if (status === "paid" && amount <= 0) issues.push("paid_amount_zero");
-    if (!sane(dueDate)) issues.push("due_date_invalid");
-    const m = (p.notes ?? "").match(/งวดที่\s*(\d+)/);
-    const seq = m ? Number(m[1]) : (p.notes ?? "").includes("งวดแรก") ? 1 : idx + 1;
-    scheduledTotal += amount;
-    if (status === "paid") { paidCount++; paidTotal += amount; if (paidAt && (!lastPaidAt || paidAt > lastPaidAt)) lastPaidAt = paidAt; }
-    else { pendingCount++; if (sane(dueDate) && (!nextDueAt || dueDate < nextDueAt)) nextDueAt = dueDate; }
-    payments.push({
-      _id: new ObjectId(), legacyId: p.id, contractId: c._id, contractNumber: c.contractNumber, seq, amount, status, dueDate, paidAt,
-      notes: clean(p.notes), receiptNumber: clean(p.receiptNumber), checker: p.checkerId ? { legacyId: p.checkerId, name: clean(p.checkerFullName) } : null,
-      dataIssues: issues, createdAt: date(p.createdAt) ?? now,
-    });
-  });
-  // ระบบเดิมนับเงินดาวน์เป็นงวดที่ 1 → ถ้างวดแรกเป็นดาวน์ล้วน (จ่ายแล้ว ยอดเท่าดาวน์ และมีแถวเกินจำนวนงวด 1 แถว) ให้เป็นงวด 0 (เหมือน scripts/fix-down-payment.mjs)
-  const mine = payments.slice(startIdx);
-  const down = c.plan.downPayment ?? 0;
-  if (down > 0 && mine.length === (c.plan.periods ?? -1) + 1 && mine[0].seq === 1 && mine[0].status === "paid" && mine[0].amount === down && mine.every((p, i) => p.seq === i + 1)) {
-    mine.forEach((p) => { p.seq -= 1; });
-    mine[0].notes = "เงินดาวน์ (งวดที่ 0)";
+// ---------- 3) สัญญาที่มีอยู่ ----------
+const minePay = new Map();
+for (const p of await all(payCol)) { const k = String(p.contractId); (minePay.get(k) ?? minePay.set(k, []).get(k)).push(p); }
+const changes = [], conflicts = [], clash = [];
+for (const r of contractsSrc) {
+  const m = mineById.get(r.id);
+  if (!m || m.deletedAt) continue;
+  if (clean(r.contractNumber) !== m.contractNumber && !baseById.has(r.id)) { clash.push(`${r.contractNumber} (ระบบเดิม) กับ ${m.contractNumber} (ที่นี่) ใช้ id ${r.id} เดียวกัน`); continue; }
+  const { set, conflicts: cf } = diffContract(m, r, baseById.get(r.id));
+  if (cf.length) conflicts.push(`${m.contractNumber}: ${cf.join(", ")}`);
+  if (r.guarantorId && !m.guarantorId && !baseById.has(r.id)) {
+    const g = custById.get(String(custIdByLegacy.get(r.guarantorId)));
+    if (g) Object.assign(set, { guarantorId: g._id, guarantor: { fullName: g.fullName, phone: g.phones?.[0] ?? null, nickname: g.nickname ?? null } });
   }
-  // กลุ่ม 2 (เหมือน scripts/fix-down-payment-2.mjs): แถวงวด 1 ที่จ่ายในวันทำสัญญาเป็นตัวแทนของดาวน์ — เฉพาะสัญญากำลังผ่อน
-  {
-    const sumRows = mine.reduce((x, p) => x + p.amount, 0);
-    const dayN = (d) => Math.round(d.getTime() / 864e5);
-    const p1 = mine[0];
-    if (c.status === "active" && down > 0 && !mine.some((p) => p.seq === 0) && mine.length === c.plan.periods && Math.abs(sumRows - ((c.plan.total ?? 0) - down)) < 1 && p1?.status === "paid" && p1.dueDate && c.contractDate
-        && (Math.abs(dayN(p1.dueDate) - dayN(c.contractDate)) <= 3 || (p1.paidAt && Math.abs(dayN(p1.paidAt) - dayN(c.contractDate)) <= 3)) && mine.every((p, i) => p.seq === i + 1)) {
-      const lastDue = mine[mine.length - 1].dueDate;
-      const t = new Date(lastDue.getTime() + 7 * 3600_000), mm = t.getUTCMonth() + 1, yy = t.getUTCFullYear() + Math.floor(mm / 12), mo = mm % 12;
-      const dueDate = new Date(Date.UTC(yy, mo, Math.min(t.getUTCDate(), new Date(Date.UTC(yy, mo + 1, 0)).getUTCDate()), -7));
-      mine.forEach((p) => { p.seq -= 1; });
-      mine[0].amount = down; mine[0].notes = "เงินดาวน์ (งวดที่ 0)";
-      const extra = { _id: new ObjectId(), legacyId: null, contractId: c._id, contractNumber: c.contractNumber, seq: mine.length, amount: c.plan.installmentAmount ?? 0, status: "pending", dueDate, paidAt: null, notes: `งวดที่ ${mine.length}`, receiptNumber: null, checker: null, dataIssues: [], createdAt: now };
-      payments.push(extra); mine.push(extra); extra.needsId = true;
-      nextDueAt = nextDueAt && nextDueAt < dueDate ? nextDueAt : dueDate;
-    }
+  if (set["staff.collector"]) set.line = set["staff.collector"].name;
+  const closing = m.status === "active" && (r.status === "closed" || r.status === "completed");
+  if (closing) set.status = r.status;
+  const src = payments.get(r.id), before = minePay.get(String(m._id)) ?? [];
+  const pay = src ? diffPayments(before, src, m.contractDate) : { insert: [], update: [], remove: [], rows: before };
+  const plan = { ...m.plan }; for (const k of Object.keys(set)) if (k.startsWith("plan.")) plan[k.slice(5)] = set[k];
+  // ดาวน์เพิ่งถูกกรอกในระบบเดิม และยังไม่มีงวด 0 → แยกเงินดาวน์ตามกติกาเดียวกับสัญญาใหม่
+  let renumber = [];
+  if ("plan.downPayment" in set && !pay.rows.some((p) => p.seq === 0)) {
+    const rows = pay.rows.map((p) => ({ ...p })).sort((a, b) => a.seq - b.seq), was = new Map(rows.map((p) => [p, { seq: p.seq, amount: p.amount }]));
+    const extra = splitDownPayment({ ...m, ...set, status: set.status ?? m.status, plan }, rows);
+    if (rows.some((p) => p.seq === 0) && !pay.insert.length) { renumber = rows.filter((p) => was.has(p)).map((p) => ({ _id: p._id, set: { seq: p.seq, amount: p.amount, notes: p.notes } })); pay.rows = rows; if (extra) pay.insert.push(extra); }
   }
-  const inst = mine.filter((p) => p.seq !== 0);
-  paidTotal = inst.filter((p) => p.status === "paid").reduce((x, p) => x + p.amount, 0);
-  c.ledger = { paidTotal: round2(paidTotal), paidCount: inst.filter((p) => p.status === "paid").length, pendingCount: inst.filter((p) => p.status !== "paid").length, installmentCount: inst.length, scheduledTotal: round2(inst.reduce((x, p) => x + p.amount, 0)), lastPaidAt, nextDueAt, balanceCalc: round2((c.plan.total ?? 0) - (c.plan.downPayment ?? 0) - paidTotal) };
+  const touched = pay.insert.length || pay.update.length || pay.remove.length || renumber.length;
+  if (!touched && !Object.keys(set).length) continue;
+  const moneyChanged = touched || ["plan.total", "plan.downPayment"].some((k) => k in set);
+  if (moneyChanged) {
+    set.ledger = ledgerOf(plan, pay.rows);
+    // สัญญาเก่าบางส่วน plan.remaining ไม่ตรงกับ ledger อยู่ก่อนแล้ว (เงินดาวน์ปนเป็นงวดที่ 1) — ไม่ตัดสินแทน แค่หักเงินที่รับเพิ่ม
+    const planChanged = ["plan.total", "plan.downPayment"].some((k) => k in set), received = [...pay.insert, ...pay.update.filter((u) => u.kind === "paid").map((u) => u.set)].filter((p) => p.status === "paid" && p.seq !== 0).reduce((t, p) => t + p.amount, 0);
+    const agrees = Math.abs((m.plan.remaining ?? 0) - (m.ledger?.balanceCalc ?? 0)) < 1;
+    set["plan.remaining"] = (set.status ?? m.status) !== "active" ? num(r.remainingAmount) ?? set.ledger.balanceCalc
+      : agrees || planChanged ? set.ledger.balanceCalc : Math.max(0, round2((m.plan.remaining ?? 0) - received));
+  }
+  changes.push({ m, set, pay, renumber, closing, before });
 }
-const dupPay = (await payCol.distinct("legacyId", { legacyId: { $in: payments.map((p) => p.legacyId).filter((x) => x !== null) } })).length;
-console.log(`    ตารางงวดที่จะเพิ่ม ${payments.length} งวด (ซ้ำกับที่มีอยู่ ${dupPay})`);
-
-// ---------- 3) สถานะที่ระบบเดิมเปลี่ยน ----------
-const mine = new Map((await ctCol.find({}, { projection: { legacyId: 1, status: 1, contractNumber: 1, "ledger.pendingCount": 1 } }).toArray()).map((x) => [x.legacyId, x]));
-const statusChanges = contractsSrc.filter((r) => { const m = mine.get(r.id); return m && m.status === "active" && (r.status === "closed" || r.status === "completed"); });
-console.log(`\n[3] สัญญาที่ระบบเดิมปิดแล้ว แต่ที่นี่ยัง active: ${statusChanges.length}`);
-for (const r of statusChanges) console.log(`    ${r.contractNumber}: active → ${r.status} (งวดค้างที่นี่ ${mine.get(r.id).ledger?.pendingCount ?? "?"})`);
+const paidNew = changes.flatMap((c) => c.pay.insert.filter((p) => p.status === "paid")), paidOld = changes.flatMap((c) => c.pay.update.filter((u) => u.kind === "paid").map((u) => u.set));
+const nowPaid = [...paidNew, ...paidOld], sum = (l) => l.reduce((t, p) => t + p.amount, 0);
+const month = {}; for (const p of nowPaid) { const k = p.paidAt ? new Date(p.paidAt.getTime() + 7 * 3600_000).toISOString().slice(0, 7) : "ไม่มีวันที่"; month[k] ??= [0, 0]; month[k][0]++; month[k][1] += p.amount; }
+const fieldCount = {}; for (const c of changes) for (const k of Object.keys(c.set)) if (!["ledger", "plan.remaining", "status", "line"].includes(k)) fieldCount[k] = (fieldCount[k] ?? 0) + 1;
+console.log(`\n[3] สัญญาที่มีอยู่และต้องอัปเดต ${changes.length}`);
+console.log(`  รับชำระที่เรายังไม่มี ${nowPaid.length} งวด รวม ${baht(sum(nowPaid))} บาท (แถวใหม่ ${paidNew.length} · งวดที่ค้างอยู่ ${paidOld.length})`);
+for (const [k, [n, s]] of Object.entries(month).sort()) console.log(`    ${k}: ${n} งวด ${baht(s)} บาท`);
+console.log(`  แก้วันที่จ่าย/เลขใบเสร็จ ${changes.flatMap((c) => c.pay.update.filter((u) => u.kind === "detail")).length} แถว · ลบแถวค้างที่ระบบเดิมลบแล้ว ${changes.flatMap((c) => c.pay.remove).length} แถว`);
+console.log("  ช่องสัญญาที่เปลี่ยน:", fieldCount);
+const closing = changes.filter((c) => c.closing);
+console.log(`  ปิดสัญญา ${closing.length} (ผ่อนครบ ${closing.filter((c) => c.set.status === "completed").length} · ปิด ${closing.filter((c) => c.set.status === "closed").length})`);
+list(closing, (c) => `${c.m.contractNumber} → ${c.set.status}`);
+const act = changes.filter((c) => !c.closing && c.m.status === "active" && c.set.ledger);
+console.log(`  ยอดคงเหลือรวมของสัญญาที่กำลังผ่อนที่ถูกอัปเดต: ${baht(act.reduce((t, c) => t + (c.m.plan.remaining ?? 0), 0))} → ${baht(act.reduce((t, c) => t + c.set["plan.remaining"], 0))}`);
+console.log(`  กำลังผ่อนแต่ยอดเหลือ 0 (ไม่เปลี่ยนสถานะให้): ${act.filter((c) => c.set["plan.remaining"] === 0).map((c) => c.m.contractNumber).join(", ") || "ไม่มี"}`);
+if (conflicts.length) { console.log(`  ! แก้ทั้งสองระบบ (คงค่าของระบบนี้ไว้) ${conflicts.length}`); for (const c of conflicts) console.log("    ", c); }
+if (clash.length) { console.log(`  !! id สัญญาชนกัน (ข้าม) ${clash.length}`); for (const c of clash) console.log("    ", c); }
 
 if (!WRITE) { console.log("\nDRY-RUN เสร็จ — ไม่ได้เขียนอะไร"); await client.close(); process.exit(0); }
-if (dupPay) throw new Error("มี payments legacyId ซ้ำ — ยกเลิก");
 
 // ---------- เขียนจริง ----------
-const strip = ({ _fill, ...d }) => d;
-if (toInsertCust.length) await cuCol.insertMany(toInsertCust.map(strip));
-for (const c of liveCust) if (c._fill && Object.keys(c._fill).length) await cuCol.updateOne({ _id: c._id }, { $set: { ...c._fill, updatedAt: now } });
+for (const c of changes) for (const p of c.pay.insert) insertPay.push({ _id: new ObjectId(), ...p, contractId: c.m._id, contractNumber: c.m.contractNumber });
+const ids = insertPay.map((p) => p.legacyId).filter((x) => x !== null);
+if (new Set(ids).size !== ids.length || (await payCol.countDocuments({ legacyId: { $in: ids } }))) throw new Error("มีเลขรายการชำระซ้ำ — ยกเลิก ไม่ได้เขียนอะไร");
+
+fs.mkdirSync("backups", { recursive: true });
+const filled = liveCust.filter((c) => c._fill && Object.keys(c._fill).length), file = `backups/sync-legacy-${now.toISOString().replace(/[:.]/g, "-")}.json`;
+fs.writeFileSync(file, JSON.stringify({
+  contracts: changes.map((c) => c.m), payments: changes.flatMap((c) => c.before), customers: filled.map(({ _fill, ...c }) => ({ _id: c._id, filled: Object.keys(_fill) })),
+  inserted: { customers: toInsertCust.map((c) => c._id), contracts: contractDocs.map((c) => c._id), payments: insertPay.map((p) => p._id) },
+}), { mode: 0o600 });
+console.log("\nbackup →", file);
+
+// งวดที่เติมเองไม่มี id ในระบบเดิม — ใช้ช่วงเลข 900,000,000+ เพื่อไม่ชนกับ id ที่ระบบเดิมจะออกให้ในอนาคต
+let top = Math.max(900000000, (await payCol.find({ legacyId: { $gte: 900000000 } }, { projection: { legacyId: 1 } }).sort({ legacyId: -1 }).limit(1).toArray())[0]?.legacyId ?? 0);
+for (const p of insertPay) if (p.legacyId === null) p.legacyId = ++top;
+
+// ลำดับ: ลูกค้า → สัญญาใหม่ → งวด → ยอดในสัญญา → baseline ท้ายสุด (ถ้าหลุดกลางทาง รันซ้ำแล้วทำต่อได้)
+const bulk = async (col, ops) => { for (let i = 0; i < ops.length; i += 1000) await col.bulkWrite(ops.slice(i, i + 1000), { ordered: false }); };
+if (toInsertCust.length) await cuCol.insertMany(toInsertCust);
+await bulk(cuCol, filled.map((c) => ({ updateOne: { filter: { _id: c._id }, update: { $set: { ...c._fill, updatedAt: now } } } })));
+if (insertPay.length) await payCol.insertMany(insertPay);
 if (contractDocs.length) await ctCol.insertMany(contractDocs);
-{
-  // งวดที่เติมเอง (กลุ่ม 2) ไม่มี id ในระบบเดิม — ใช้ช่วงเลข 900,000,000+ เพื่อไม่ชนกับ id ที่ระบบเดิมจะออกให้ในอนาคต
-  let top = Math.max(900000000, (await payCol.find({ legacyId: { $gte: 900000000 } }, { projection: { legacyId: 1 } }).sort({ legacyId: -1 }).limit(1).toArray())[0]?.legacyId ?? 0);
-  for (const p of payments) if (p.legacyId === null) { p.legacyId = ++top; delete p.needsId; }
-}
-if (payments.length) await payCol.insertMany(payments);
-for (const r of statusChanges) await ctCol.updateOne({ legacyId: r.id, status: "active" }, { $set: { status: r.status, updatedAt: now } });
+await bulk(payCol, changes.flatMap((c) => [
+  ...c.pay.update.map((u) => ({ updateOne: { filter: { _id: u.row._id, recordedAt: { $exists: false } }, update: { $set: u.set } } })),
+  ...c.pay.remove.map((p) => ({ deleteOne: { filter: { _id: p._id, status: "pending" } } })),
+  ...c.renumber.map((x) => ({ updateOne: { filter: { _id: x._id }, update: { $set: x.set } } })),
+]));
+await bulk(ctCol, changes.map((c) => ({ updateOne: { filter: { _id: c.m._id }, update: { $set: { ...c.set, updatedAt: now } } } })));
+const clashIds = new Set(contractsSrc.filter((r) => { const m = mineById.get(r.id); return m && clean(r.contractNumber) !== m.contractNumber && !baseById.has(r.id); }).map((r) => r.id));
+const known = new Set([...mineById.keys(), ...contractDocs.map((c) => c.legacyId)]);
+await bulk(syncCol, contractsSrc.filter((r) => known.has(r.id) && !clashIds.has(r.id)).map((r) => ({ replaceOne: { filter: { _id: r.id }, replacement: { fields: baseline(r), syncedAt: now }, upsert: true } })));
+
 // ให้ตัวนับเลขของแอปตามทัน
-const counters = db.collection("counters");
 for (const [name, col] of [["contracts", ctCol], ["customers", cuCol], ["payments", payCol]]) {
-  const top = await col.find({}, { projection: { legacyId: 1 } }).sort({ legacyId: -1 }).limit(1).toArray();
-  await counters.updateOne({ _id: name }, { $max: { seq: top[0]?.legacyId ?? 0 } }, { upsert: true });
+  const t = await col.find({}, { projection: { legacyId: 1 } }).sort({ legacyId: -1 }).limit(1).toArray();
+  await db.collection("counters").updateOne({ _id: name }, { $max: { seq: t[0]?.legacyId ?? 0 } }, { upsert: true });
 }
-console.log(`\nเขียนแล้ว: ลูกค้า +${toInsertCust.length}, สัญญา +${contractDocs.length}, งวด +${payments.length}, อัปเดตสถานะ ${statusChanges.length}`);
+console.log(`เขียนแล้ว: ลูกค้า +${toInsertCust.length}, สัญญา +${contractDocs.length} แก้ ${changes.length}, งวด +${insertPay.length}`);
 await client.close();

@@ -3,15 +3,14 @@
 import { ObjectId } from "mongodb";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/mongodb";
+import { actionError, type ActionResult } from "@/lib/form";
 import { ADMIN_ONLY, requireUser } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import { roles, type Role } from "@/data/users";
 import type { UserDoc } from "@/lib/users";
 
 export type UserInput = { name: string; username: string; email: string; phone: string; role: string; active: boolean; password?: string };
-type Result = { ok: true } | { ok: false; error: string };
 
-const fail = (e: unknown): Result => ({ ok: false, error: e instanceof Error ? e.message : "เกิดข้อผิดพลาด" });
 const col = async () => (await getDb()).collection<UserDoc>("users");
 const oid = (id: string) => { if (!ObjectId.isValid(id)) throw new Error("ไม่พบผู้ใช้"); return new ObjectId(id); };
 
@@ -33,7 +32,7 @@ async function assertAnotherAdmin(excludeId: ObjectId) {
   if (n === 0) throw new Error("ต้องมีผู้ดูแลระบบที่เปิดใช้งานอย่างน้อย 1 คน");
 }
 
-export async function createUser(input: UserInput): Promise<Result> {
+export async function createUser(input: UserInput): Promise<ActionResult> {
   try {
     await requireUser(ADMIN_ONLY);
     const v = validate(input, true);
@@ -42,11 +41,11 @@ export async function createUser(input: UserInput): Promise<Result> {
     revalidatePath("/users");
     return { ok: true };
   } catch (e) {
-    return (e as { code?: number })?.code === 11000 ? { ok: false, error: "ชื่อผู้ใช้หรืออีเมลนี้มีอยู่แล้ว" } : fail(e);
+    return (e as { code?: number })?.code === 11000 ? { ok: false, error: "ชื่อผู้ใช้หรืออีเมลนี้มีอยู่แล้ว" } : actionError(e);
   }
 }
 
-export async function updateUser(id: string, input: UserInput): Promise<Result> {
+export async function updateUser(id: string, input: UserInput): Promise<ActionResult> {
   try {
     const me = await requireUser(ADMIN_ONLY);
     const _id = oid(id), v = validate(input, false);
@@ -60,11 +59,11 @@ export async function updateUser(id: string, input: UserInput): Promise<Result> 
     revalidatePath("/users");
     return { ok: true };
   } catch (e) {
-    return (e as { code?: number })?.code === 11000 ? { ok: false, error: "ชื่อผู้ใช้หรืออีเมลนี้มีอยู่แล้ว" } : fail(e);
+    return (e as { code?: number })?.code === 11000 ? { ok: false, error: "ชื่อผู้ใช้หรืออีเมลนี้มีอยู่แล้ว" } : actionError(e);
   }
 }
 
-export async function setUserActive(id: string, active: boolean): Promise<Result> {
+export async function setUserActive(id: string, active: boolean): Promise<ActionResult> {
   try {
     const me = await requireUser(ADMIN_ONLY);
     const _id = oid(id);
@@ -75,10 +74,10 @@ export async function setUserActive(id: string, active: boolean): Promise<Result
     await (await col()).updateOne({ _id }, { $set: { active, updatedAt: new Date() } });
     revalidatePath("/users");
     return { ok: true };
-  } catch (e) { return fail(e); }
+  } catch (e) { return actionError(e); }
 }
 
-export async function deleteUser(id: string): Promise<Result> {
+export async function deleteUser(id: string): Promise<ActionResult> {
   try {
     const me = await requireUser(ADMIN_ONLY);
     const _id = oid(id);
@@ -89,5 +88,5 @@ export async function deleteUser(id: string): Promise<Result> {
     await (await col()).deleteOne({ _id });
     revalidatePath("/users");
     return { ok: true };
-  } catch (e) { return fail(e); }
+  } catch (e) { return actionError(e); }
 }

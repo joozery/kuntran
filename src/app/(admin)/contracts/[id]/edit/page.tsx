@@ -1,15 +1,20 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Field, Input, inputClass } from "@/components/ui/field";
-import { Select } from "@/components/ui/select";
+import { ContractForm } from "@/components/contracts/contract-form";
 import { getStaffOptions, type StaffOption } from "@/lib/staff";
 import { getContract, STATUS_LABEL, type ContractStatus } from "@/lib/contracts";
+import { getCustomerOption } from "@/lib/customers";
 import { getLinkedProduct } from "@/lib/products";
-import { ProductPicker } from "@/components/products/product-picker";
-import { updateContract } from "../../actions";
+import { bangkokISO } from "@/lib/format";
+import { bkkDay } from "@/lib/schedule-edit";
+
+export const metadata = { title: "แก้ไขสัญญา | Kuntran Admin" };
+
+type Person = { legacyId: number; name: string | null } | null | undefined;
+// คนปัจจุบันของสัญญาอาจไม่อยู่ในรายการ (ถูกปิดใช้งาน/ตำแหน่งต่างกัน) → เติมให้เลือกค้างไว้ได้
+const withCurrent = (opts: StaffOption[], cur: Person) =>
+  cur?.legacyId != null && !opts.some((o) => o.value === String(cur.legacyId)) ? [{ value: String(cur.legacyId), label: cur.name ?? String(cur.legacyId) }, ...opts] : opts;
+const staffValue = (cur: Person) => (cur?.legacyId != null ? String(cur.legacyId) : undefined);
 
 async function EditForm({ params }: { params: PageProps<"/contracts/[id]/edit">["params"] }) {
   const id = Number((await params).id);
@@ -17,57 +22,33 @@ async function EditForm({ params }: { params: PageProps<"/contracts/[id]/edit">[
   const data = await getContract(id);
   if (!data) notFound();
   const c = data.doc;
-  const linked = await getLinkedProduct(c.productId);
-  const staff = await getStaffOptions();
-  // คนปัจจุบันของสัญญาอาจไม่อยู่ในรายการ (ถูกปิดใช้งาน/ตำแหน่งต่างกัน) → เติมให้เลือกค้างไว้ได้
-  const withCurrent = (opts: StaffOption[], cur?: { legacyId: number | null; name: string | null } | null) =>
-    cur?.legacyId != null && !opts.some((o) => o.value === String(cur.legacyId)) ? [{ value: String(cur.legacyId), label: cur.name ?? String(cur.legacyId) }, ...opts] : opts;
+  const [product, staff, customer, guarantor] = await Promise.all([getLinkedProduct(c.productId), getStaffOptions(), getCustomerOption(c.customerId), getCustomerOption(c.guarantorId)]);
   const cs = c.staff;
 
   return (
-    <form action={updateContract.bind(null, id)} className="mx-auto max-w-3xl space-y-5">
-      <div>
+    <div className="space-y-5">
+      <div className="mx-auto max-w-6xl">
         <h2 className="text-2xl font-bold">แก้ไขสัญญา {c.contractNumber}</h2>
         <p className="text-sm text-muted">ลูกค้า {c.customer?.fullName ?? "-"} · {c.product?.name ?? "-"}</p>
       </div>
-      <Card className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5 sm:col-span-2">
-          <span className="text-sm font-medium">สินค้าในสต็อกที่ผูกกับสัญญา</span>
-          <ProductPicker initial={linked} exceptContract={id} />
-          <p className="text-xs text-muted">
-            {linked ? "เปลี่ยนได้ถ้าผูกผิดชิ้น" : "สัญญานี้ยังไม่ได้ผูกกับสินค้าในสต็อก — เลือกสินค้าที่ตรงกับที่ขายจริง"}
-            {c.product?.name ? ` · ชื่อสินค้าตามสัญญา: ${c.product.name}` : ""}
-          </p>
-        </div>
-        <Field label="สถานะ" required>
-          <Select name="status" required defaultValue={c.status} options={(Object.keys(STATUS_LABEL) as ContractStatus[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
-        </Field>
-        <Field label="สาย (พนักงานเก็บเงิน)">
-          <Select name="collector" options={withCurrent(staff.collectors, cs?.collector)} defaultValue={cs?.collector?.legacyId != null ? String(cs.collector.legacyId) : undefined} placeholder={c.line ? `ไม่เปลี่ยน (${c.line})` : "เลือก"} />
-        </Field>
-        <Field label="ผ่อน/เดือน (บาท)" required><Input name="installmentAmount" type="number" min={0} step="0.01" required defaultValue={c.plan?.installmentAmount ?? 0} /></Field>
-        <Field label="จำนวนงวด" required><Input name="periods" type="number" min={1} max={120} step={1} required defaultValue={c.plan?.periods ?? 1} /></Field>
-        <Field label="พนักงานขาย">
-          <Select name="salesperson" options={withCurrent(staff.sales, cs?.salesperson)} defaultValue={cs?.salesperson?.legacyId != null ? String(cs.salesperson.legacyId) : undefined} placeholder={cs?.salesperson?.name ? `ไม่เปลี่ยน (${cs.salesperson.name})` : "เลือก"} />
-        </Field>
-        <Field label="ผู้ตรวจสอบ">
-          <Select name="inspector" options={withCurrent(staff.checkers, cs?.inspector)} defaultValue={cs?.inspector?.legacyId != null ? String(cs.inspector.legacyId) : undefined} placeholder={cs?.inspector?.name ? `ไม่เปลี่ยน (${cs.inspector.name})` : "เลือก"} />
-        </Field>
-        <Field label="หมายเหตุ" className="sm:col-span-2">
-          <textarea name="notes" defaultValue={c.notes ?? ""} maxLength={1000} rows={3} className={`${inputClass} h-auto py-2`} />
-        </Field>
-      </Card>
-      <div className="flex justify-end gap-3">
-        <Button asChild variant="outline"><Link href={`/contracts/${id}`}>ยกเลิก</Link></Button>
-        <Button type="submit">บันทึก</Button>
-      </div>
-    </form>
+      <ContractForm
+        staff={{ sales: withCurrent(staff.sales, cs?.salesperson), checkers: withCurrent(staff.checkers, cs?.inspector), collectors: withCurrent(staff.collectors, cs?.collector) }}
+        statusOptions={(Object.keys(STATUS_LABEL) as ContractStatus[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+        initial={{
+          id, contractNumber: c.contractNumber, date: bangkokISO(c.contractDate) ?? "", status: c.status, notes: c.notes ?? "", customer, guarantor,
+          product, productName: c.product?.name ?? null, price: c.product?.price ?? null, model: c.product?.model ?? "", serialNumber: c.product?.serialNumber ?? "",
+          down: c.plan?.downPayment ?? 0, installmentAmount: c.plan?.installmentAmount ?? 0, periods: c.plan?.periods ?? null,
+          collectDay: c.plan?.collectDay ?? bkkDay(c.plan?.collectionDate ?? c.plan?.dueDate),
+          salesperson: staffValue(cs?.salesperson), inspector: staffValue(cs?.inspector), collector: staffValue(cs?.collector), line: c.line ?? null,
+        }}
+      />
+    </div>
   );
 }
 
 export default function Page({ params }: PageProps<"/contracts/[id]/edit">) {
   return (
-    <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-white" />}>
+    <Suspense fallback={<div className="mx-auto h-96 max-w-6xl animate-pulse rounded-2xl bg-white" />}>
       <EditForm params={params} />
     </Suspense>
   );

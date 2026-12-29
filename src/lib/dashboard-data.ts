@@ -38,9 +38,11 @@ export async function computeDashboard(db: Db, now = new Date()): Promise<Dashbo
   const live = { deletedAt: null };
 
   // ไม่ใช้ $lookup (ช้ามากกับรายการชำระหลายหมื่นแถว) — ดึง id สัญญาที่กำลังผ่อน/ที่ถูกลบมาเป็นตัวกรองแทน
-  const [activeIds, deletedIds] = await Promise.all([
+  const [activeIds, deletedIds, branchDocs] = await Promise.all([
+    // (ชื่อสาขาดึงมาพร้อมกันเลย ไม่ต้องรอรอบใหม่ตอนท้าย)
     contracts.distinct("_id", { ...live, status: "active" }),
     contracts.distinct("_id", { deletedAt: { $ne: null } }),
+    db.collection("branches").find({}, { projection: { name: 1 } }).toArray(),
   ]);
   const notDeleted = deletedIds.length ? { contractId: { $nin: deletedIds } } : {};
   const paidSum = async (from: Date, to: Date) =>
@@ -76,7 +78,7 @@ export async function computeDashboard(db: Db, now = new Date()): Promise<Dashbo
       .sort({ contractDate: -1, _id: -1 }).limit(5).toArray(),
   ]);
 
-  const branchNames = new Map((await db.collection("branches").find({}, { projection: { name: 1 } }).toArray()).map((b) => [String(b._id), b.name as string]));
+  const branchNames = new Map(branchDocs.map((b) => [String(b._id), b.name as string]));
   const cnt = (k: string) => byStatus.find((s) => s._id === k)?.n ?? 0;
   const active = cnt("active");
   const totalContracts = byStatus.reduce((s, x) => s + x.n, 0);

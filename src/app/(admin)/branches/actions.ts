@@ -3,14 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { actionError, type ActionResult } from "@/lib/form";
 import { ADMIN_ONLY, requireUser } from "@/lib/auth";
 import { nextIds } from "@/lib/ledger";
 import type { BranchDoc } from "@/lib/branches";
 
 export type BranchInput = { code: string; name: string; manager: string; phone: string; address: string; active: boolean };
-type Result = { ok: true } | { ok: false; error: string };
-const fail = (e: unknown): Result =>
-  (e as { code?: number })?.code === 11000 ? { ok: false, error: "รหัสสาขานี้ถูกใช้แล้ว" } : { ok: false, error: e instanceof Error ? e.message : "เกิดข้อผิดพลาด" };
+const fail = (e: unknown): ActionResult =>
+  (e as { code?: number })?.code === 11000 ? { ok: false, error: "รหัสสาขานี้ถูกใช้แล้ว" } : actionError(e);
 
 function validate(d: BranchInput) {
   const name = d.name.replace(/\s+/g, " ").trim().slice(0, 100);
@@ -23,7 +23,7 @@ function validate(d: BranchInput) {
   };
 }
 
-export async function createBranch(input: BranchInput): Promise<Result> {
+export async function createBranch(input: BranchInput): Promise<ActionResult> {
   try {
     await requireUser(ADMIN_ONLY);
     const v = validate(input);
@@ -37,7 +37,7 @@ export async function createBranch(input: BranchInput): Promise<Result> {
   } catch (e) { return fail(e); }
 }
 
-export async function updateBranch(legacyId: number, input: BranchInput): Promise<Result> {
+export async function updateBranch(legacyId: number, input: BranchInput): Promise<ActionResult> {
   try {
     await requireUser(ADMIN_ONLY);
     const v = validate(input);
@@ -50,7 +50,7 @@ export async function updateBranch(legacyId: number, input: BranchInput): Promis
 }
 
 /** ลบแบบ soft delete — ห้ามลบสาขาที่ยังมีสัญญา/ลูกค้า/สินค้าอยู่ (เปลี่ยนเป็น "ปิดทำการ" แทน) */
-export async function deleteBranch(legacyId: number): Promise<Result> {
+export async function deleteBranch(legacyId: number): Promise<ActionResult> {
   try {
     await requireUser(ADMIN_ONLY);
     const db = await getDb();
