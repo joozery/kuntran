@@ -6,7 +6,7 @@ import { bangkokDate } from "./ledger";
 import { escapeRe, flexRe, stripTitle } from "./search";
 import { monthCards, summarize, type CardContract, type CardPayment } from "./checker-cards";
 
-export const REPORT_PAGE_SIZE = 50;
+export const REPORT_PAGE_SIZE = 100;
 export const TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const bkkNow = () => new Date(Date.now() + 7 * 3600_000);
 const todayBkk = () => { const d = bkkNow(); return bangkokDate(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
