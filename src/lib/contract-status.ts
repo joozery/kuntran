@@ -5,13 +5,14 @@ import { STATUSES, type CollectionStatus, type ContractStatus } from "./contract
 
 const COLLECTION: CollectionStatus[] = ["normal", "urgent", "returned"];
 
-/** บันทึกสถานะสัญญา / สถานะติดตาม / ส่วนลด — ส่วนลดหักจากยอดคงเหลือ ถ้าหักแล้วยอดครบ สัญญาเป็น "เสร็จสิ้นครบ" เอง; ผู้เรียกต้องตรวจสิทธิ์ก่อน */
+/** บันทึกสถานะสัญญา / สถานะติดตาม / ส่วนลด — ส่วนลดหักจากยอดคงเหลือ ถ้าหักแล้วยอดครบ สัญญาเป็น "เสร็จสิ้นครบ" เอง; รับคืนสินค้า = สัญญา "เสร็จสิ้น" เอง; ผู้เรียกต้องตรวจสิทธิ์ก่อน */
 export async function saveContractStatus(legacyId: number, formData: FormData): Promise<{ settled: boolean }> {
-  const status = text(formData.get("status")) as ContractStatus | null;
+  let status = text(formData.get("status")) as ContractStatus | null;
   const collection = text(formData.get("collectionStatus")) as CollectionStatus | null;
   const enabled = formData.get("discount") === "yes";
   if (!status || !STATUSES.includes(status)) throw new Error("สถานะสัญญาไม่ถูกต้อง");
   if (!collection || !COLLECTION.includes(collection)) throw new Error("สถานะการติดตามไม่ถูกต้อง");
+  if (collection === "returned" && status === "active") status = "completed"; // รับของคืนแล้ว = จบสัญญาโดยผ่อนไม่ครบ
   const amount = enabled ? money(formData.get("discountAmount")) : null;
   if (enabled && (amount === null || amount <= 0)) throw new Error("กรอกจำนวนเงินส่วนลดให้ถูกต้อง");
 

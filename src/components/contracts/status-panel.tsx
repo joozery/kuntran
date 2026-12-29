@@ -21,20 +21,21 @@ export function StatusPanel({ id, status, collectionStatus, discount }: {
   const modal = useModal();
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
+  const [st, setSt] = React.useState<ContractStatus>(status);
+  const [co, setCo] = React.useState<CollectionStatus>(collectionStatus);
   const [hasDiscount, setHasDiscount] = React.useState(discount?.enabled ? "yes" : "no");
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const st = STATUS_PANEL_LABEL[fd.get("status") as ContractStatus];
-    const co = COLLECTION_LABEL[fd.get("collectionStatus") as CollectionStatus];
     const disc = fd.get("discount") === "yes" ? `ส่วนลด ฿${new Intl.NumberFormat("th-TH").format(Number(fd.get("discountAmount")) || 0)}` : "ไม่มีส่วนลด";
-    const ok = await modal.confirm({ title: "ยืนยันการบันทึกสถานะ?", description: `${st} · ${co} · ${disc}`, confirmText: "บันทึก" });
+    const ok = await modal.confirm({ title: "ยืนยันการบันทึกสถานะ?", description: `${STATUS_PANEL_LABEL[st]} · ${COLLECTION_LABEL[co]} · ${disc}`, confirmText: "บันทึก" });
     if (!ok) return;
     setBusy(true);
     const res = await updateContractStatus(id, fd);
     setBusy(false);
     if (!res.ok) return void (await modal.error({ title: "บันทึกไม่สำเร็จ", description: res.error }));
+    if (res.settled) setSt("closed");
     await modal.success(res.settled ? "หักส่วนลดแล้วยอดครบ — สัญญาเสร็จสิ้นครบ" : "บันทึกสถานะแล้ว");
     router.refresh();
   }
@@ -42,9 +43,9 @@ export function StatusPanel({ id, status, collectionStatus, discount }: {
   return (
     <form onSubmit={onSubmit} className="space-y-3">
       <div className={row}><span className={lab}>สถานะสัญญา :</span>
-        <div className="flex-1"><Select name="status" key={status} defaultValue={status} options={opts(STATUS_PANEL_LABEL)} /></div></div>
+        <div className="flex-1"><Select name="status" value={st} onValueChange={(v) => { setSt(v as ContractStatus); if (v === "active" && co === "returned") setCo("normal"); }} options={opts(STATUS_PANEL_LABEL)} /></div></div>
       <div className={row}><span className={lab}>สถานะติดตาม :</span>
-        <div className="flex-1"><Select name="collectionStatus" defaultValue={collectionStatus} options={opts(COLLECTION_LABEL)} /></div></div>
+        <div className="flex-1"><Select name="collectionStatus" value={co} onValueChange={(v) => { setCo(v as CollectionStatus); if (v === "returned" && st === "active") setSt("completed"); }} options={opts(COLLECTION_LABEL)} /></div></div>
       <div className={row}><span className={lab}>ส่วนลด :</span>
         <div className="flex-1"><Select name="discount" value={hasDiscount} onValueChange={setHasDiscount} options={[{ value: "no", label: "ไม่มีส่วนลด" }, { value: "yes", label: "ส่วนลด" }]} /></div></div>
       {hasDiscount === "yes" && (
