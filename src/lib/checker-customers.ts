@@ -3,14 +3,14 @@ import { connection } from "next/server";
 import { getDb } from "./mongodb";
 import { requirePageUser } from "./auth";
 import { escapeRe, findCustomerIds, flexRe, stripTitle } from "./search";
-import type { ContractStatus } from "./contracts";
+import type { CollectionStatus, ContractStatus } from "./contracts";
 import { formatAddress, type CustomerDoc } from "./customers";
 
 export const CC_PAGE_SIZE = 20;
 
 export type Person = { id: number | null; name: string; idCard: string | null; nickname: string | null; address: string; phones: string[] };
 export type CheckerContractRow = {
-  id: number; contractNumber: string | null; status: ContractStatus; checker: string | null; buyer: Person; guarantor: Person | null;
+  id: number; contractNumber: string | null; status: ContractStatus; collectionStatus: CollectionStatus | null; checker: string | null; buyer: Person; guarantor: Person | null;
 };
 
 
@@ -38,7 +38,7 @@ export async function listCheckerContracts(opts: { q: string; checker: number | 
   const filter = opts.status ? ({ $and: [...and, { status: opts.status }] } as never) : base;
 
   const [docs, total, byStatus, staff] = await Promise.all([
-    col.find(filter, { projection: { legacyId: 1, contractNumber: 1, status: 1, customerId: 1, guarantorId: 1, customer: 1, guarantor: 1, "staff.inspector": 1 } })
+    col.find(filter, { projection: { legacyId: 1, contractNumber: 1, status: 1, collectionStatus: 1, customerId: 1, guarantorId: 1, customer: 1, guarantor: 1, "staff.inspector": 1 } })
       .sort({ contractDate: -1, _id: -1 }).skip((opts.page - 1) * CC_PAGE_SIZE).limit(CC_PAGE_SIZE).toArray(),
     col.countDocuments(filter),
     col.aggregate<{ _id: ContractStatus; n: number }>([{ $match: base }, { $group: { _id: "$status", n: { $sum: 1 } } }]).toArray(),
@@ -55,7 +55,7 @@ export async function listCheckerContracts(opts: { q: string; checker: number | 
   };
 
   const rows: CheckerContractRow[] = docs.map((d) => ({
-    id: d.legacyId, contractNumber: d.contractNumber ?? null, status: d.status, checker: d.staff?.inspector?.name ?? null,
+    id: d.legacyId, contractNumber: d.contractNumber ?? null, status: d.status, collectionStatus: d.collectionStatus ?? null, checker: d.staff?.inspector?.name ?? null,
     buyer: person(d.customerId, d.customer) ?? { id: null, name: "-", idCard: null, nickname: null, address: "", phones: [] },
     guarantor: person(d.guarantorId, d.guarantor),
   }));

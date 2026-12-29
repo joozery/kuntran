@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { fmtIdCard } from "@/components/customers/customer-list";
 import { getCustomer } from "@/lib/customers";
-import { STATUS_LABEL } from "@/lib/contracts";
+import { contractStatusText } from "@/lib/contracts";
 
 const baht = (n: number | null | undefined) => `฿${new Intl.NumberFormat("th-TH").format(n ?? 0)}`;
 const fmt = (d: Date | null | undefined) => (d ? d.toLocaleDateString("th-TH", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" }) : "-");
@@ -48,7 +48,7 @@ async function Detail({ params }: { params: PageProps<"/customers/[id]">["params
                     <p className="text-sm font-medium">{k.contractNumber ?? `#${k.id}`} <span className={k.role === "buyer" ? "ml-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] text-brand" : "ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-700"}>{k.role === "buyer" ? "ผู้ซื้อ" : "ผู้ค้ำ"}</span></p>
                     <p className="truncate text-xs text-muted">{k.product ?? "-"} · {fmt(k.contractDate)}{k.other ? ` · ${k.role === "buyer" ? "ผู้ค้ำ" : "ผู้ซื้อ"}: ${k.other}` : ""}</p>
                   </div>
-                  <div className="text-right text-xs"><p>{STATUS_LABEL[k.status] ?? k.status}</p><p className="text-muted">{baht(k.total)}{k.outstanding !== null && ` · คงเหลือ ${baht(k.outstanding)}`}</p></div>
+                  <div className="text-right text-xs"><p>{contractStatusText(k.status, k.collectionStatus)}</p><p className="text-muted">{baht(k.total)}{k.outstanding !== null && ` · คงเหลือ ${baht(k.outstanding)}`}</p></div>
                 </Link>
               </li>
             ))}

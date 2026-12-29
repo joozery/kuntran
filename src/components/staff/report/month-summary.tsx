@@ -24,6 +24,7 @@ export function MonthSummary({ s }: { s: ReportSummary }) {
       <Group title="จำนวนเงิน">
         <Row k="จำนวนเงินที่ต้องเก็บ:" v={baht(s.amount)} tone="text-orange-600" /><Row k="จำนวนเงินที่เก็บได้:" v={baht(s.collected)} tone="text-emerald-600" />
         <Row k="ส่วนลด:" v={`${baht(s.discount)} (${num(s.discounts)} ใบ)`} />
+        <Row k="ยอดรับคืน:" v={`${baht(s.returnedAmount)} (${num(s.returned)} ใบ)`} />
         <Row k="ยอดเหลือผ่อน (ปัจจุบัน):" v={baht(s.remaining)} tone="text-red-600" />
       </Group>
     </div>

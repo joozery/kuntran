@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, CalendarClock, Search, SearchX } from "lucid
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { STATUS_LABEL, type ContractStatus } from "@/lib/contracts";
+import { contractStatusText, STATUS_LABEL, type CollectionStatus, type ContractStatus } from "@/lib/contracts";
 import { CC_PAGE_SIZE, listCheckerContracts, type CheckerContractRow, type Person } from "@/lib/checker-customers";
 import { fmtIdCard } from "./customer-list";
 import { FilterForm } from "@/components/ui/filter-form";
@@ -23,7 +23,7 @@ function href(p: Params, over: Partial<Params> = {}) {
 }
 
 const statusClass: Record<ContractStatus, string> = { active: "bg-brand/10 text-brand", completed: "bg-emerald-100 text-emerald-700", closed: "bg-canvas text-muted" };
-const Badge = ({ s }: { s: ContractStatus }) => <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", statusClass[s])}>{STATUS_LABEL[s] ?? s}</span>;
+const Badge = ({ s, t }: { s: ContractStatus; t: CollectionStatus | null }) => <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", statusClass[s])}>{contractStatusText(s, t)}</span>;
 
 function PersonCells({ p }: { p: Person | null }) {
   if (!p) return <td colSpan={5} className="border border-ink/25 bg-canvas/60 px-3 py-3 text-center text-muted">ไม่มีผู้ค้ำประกัน</td>;
@@ -73,7 +73,7 @@ function Filters({ p, checkers, className, input, mobile }: { p: Params; checker
 function MobileCard({ r }: { r: CheckerContractRow }) {
   return (
     <div className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between"><p className="font-semibold">{r.contractNumber ?? `#${r.id}`}</p><Badge s={r.status} /></div>
+      <div className="flex items-center justify-between"><p className="font-semibold">{r.contractNumber ?? `#${r.id}`}</p><Badge s={r.status} t={r.collectionStatus} /></div>
       {r.checker && <p className="text-xs text-muted">ผู้ตรวจสอบ: {r.checker}</p>}
       <PersonBlock title="ผู้ซื้อ" p={r.buyer} />
       <PersonBlock title="ผู้ค้ำประกัน" p={r.guarantor} />
@@ -143,7 +143,7 @@ export async function CheckerCustomerList(p: Params) {
                     <td className="border border-ink/25 whitespace-nowrap px-3 py-3 font-medium"><span className="mr-2 text-xs text-muted">{(p.page - 1) * CC_PAGE_SIZE + i + 1}</span>{r.contractNumber ?? `#${r.id}`}{r.checker && <div className="text-xs font-normal text-muted">{r.checker}</div>}</td>
                     <PersonCells p={r.buyer} />
                     <PersonCells p={r.guarantor} />
-                    <td className="border border-ink/25 px-3 py-3 text-center"><Badge s={r.status} /></td>
+                    <td className="border border-ink/25 px-3 py-3 text-center"><Badge s={r.status} t={r.collectionStatus} /></td>
                     <td className="border border-ink/25 px-3 py-3 text-center"><Link href={`/contracts/${r.id}/schedule`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-canvas px-3 py-1.5 text-xs font-medium hover:text-brand"><CalendarClock className="size-3.5" />ตารางผ่อนชำระ</Link></td>
                   </tr>
                 ))}

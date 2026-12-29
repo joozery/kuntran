@@ -13,6 +13,8 @@ const Dash = () => <span className="text-muted">-</span>;
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={cn("whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", tone)}>{children}</span>;
 const Discount = ({ r }: { r: ReportRow }) => (r.discount === null ? <Dash /> : r.discount === true ? <>มี</> : <>{baht(r.discount)}</>);
 
+const Remaining = ({ r }: { r: ReportRow }) => (r.status === "returned" ? <span className="text-orange-700">{baht(r.returnedAmount)}<span className="block text-[11px] font-normal">รับคืน</span></span> : <>{baht(r.balance)}</>);
+
 function Badge({ s }: { s: ReportRow["status"] }) {
   return <span className={cn("whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", STATUS_TONE[s])}>{STATUS_LABEL[s]}</span>;
 }
@@ -25,7 +27,7 @@ function MobileRow({ r }: { r: ReportRow }) {
       <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
         <div className="rounded-xl bg-canvas p-2"><dt className="text-muted">ต้องเก็บ</dt><dd className="font-semibold text-orange-600">{baht(r.amount)}</dd></div>
         <div className="rounded-xl bg-canvas p-2"><dt className="text-muted">เก็บได้</dt><dd className="font-semibold text-emerald-600">{baht(r.collected)}</dd></div>
-        <div className="rounded-xl bg-canvas p-2"><dt className="text-muted">คงเหลือ</dt><dd className="font-semibold text-red-600">{baht(r.balance)}</dd></div>
+        <div className="rounded-xl bg-canvas p-2"><dt className="text-muted">คงเหลือ</dt><dd className="font-semibold text-red-600"><Remaining r={r} /></dd></div>
       </dl>
       <p className="mt-1 text-xs text-muted">นัดเก็บ {dmy(r.collectDate)} · {STATUS_PANEL_LABEL[r.contractStatus]}{r.tracking !== "normal" && ` · ${COLLECTION_LABEL[r.tracking]}`}{r.discount !== null && <> · ส่วนลด <Discount r={r} /></>}</p>
     </li>
@@ -50,7 +52,7 @@ function TableRow({ r, n }: { r: ReportRow; n: number }) {
       <td className={TD}><Badge s={r.status} /></td>
       <td className={TD}><Pill tone={CONTRACT_TONE[r.contractStatus]}>{STATUS_PANEL_LABEL[r.contractStatus]}</Pill></td>
       <td className={TD}><Pill tone={TRACKING_TONE[r.tracking]}>{COLLECTION_LABEL[r.tracking]}</Pill></td>
-      <td className={cn(TD, "font-medium text-red-600")}>{baht(r.balance)}</td>
+      <td className={cn(TD, "font-medium text-red-600")}><Remaining r={r} /></td>
     </tr>
   );
 }

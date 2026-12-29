@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { STATUS_LABEL } from "@/lib/contracts";
+import { contractStatusText } from "@/lib/contracts";
 import { getProduct, PRODUCT_STATUS_LABEL } from "@/lib/products";
 
 const baht = (n: number | null | undefined) => `฿${new Intl.NumberFormat("th-TH").format(n ?? 0)}`;
@@ -43,7 +43,7 @@ async function Detail({ params }: { params: PageProps<"/products/[id]">["params"
                     <p className="font-medium">{c.contractNumber} <span className="font-normal text-muted">· {c.customer?.fullName ?? "-"}</span></p>
                     <p className="text-xs text-muted">{fmt(c.contractDate)} · ยอดรวม {baht(c.plan?.total)} · คงเหลือ {baht(c.plan?.remaining)}</p>
                   </div>
-                  <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", c.status === "active" ? "bg-brand-soft text-emerald-800" : c.status === "completed" ? "bg-sky-50 text-sky-700" : "bg-canvas text-muted")}>{STATUS_LABEL[c.status]}</span>
+                  <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", c.status === "active" ? "bg-brand-soft text-emerald-800" : c.status === "completed" ? "bg-sky-50 text-sky-700" : "bg-canvas text-muted")}>{contractStatusText(c.status, c.collectionStatus)}</span>
                 </Link>
               </li>
             ))}

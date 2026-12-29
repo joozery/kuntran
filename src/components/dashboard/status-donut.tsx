@@ -7,8 +7,8 @@ const C = 2 * Math.PI * R;
 const meta = {
   normal: { label: "กำลังผ่อน (ปกติ)", color: "#0d2b1c" },
   overdue: { label: "ค้างชำระ", color: "#84e05c" },
-  completed: { label: "ผ่อนครบ", color: "#b9ee9b" },
-  closed: { label: "ปิดสัญญา", color: "#d6dbd3" },
+  completed: { label: "เสร็จสิ้น", color: "#b9ee9b" },
+  closed: { label: "เสร็จสิ้นครบ", color: "#d6dbd3" },
 } as const;
 
 export function StatusDonut({ className, breakdown, total }: { className?: string; breakdown: DashboardData["statusBreakdown"]; total: number }) {

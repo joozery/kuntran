@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowLeft, Pencil, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { getContract, STATUS_LABEL } from "@/lib/contracts";
+import { contractStatusText, getContract } from "@/lib/contracts";
 import { getStaffOptions } from "@/lib/staff";
 import { RecordPaymentButton } from "@/components/contracts/record-payment-button";
 
@@ -37,7 +37,7 @@ async function Detail({ params }: { params: PageProps<"/contracts/[id]">["params
           <Button asChild variant="outline" size="sm"><Link href="/contracts"><ArrowLeft className="size-4" />กลับ</Link></Button>
           <div>
             <h2 className="text-xl font-bold">สัญญา {c.contractNumber}</h2>
-            <p className="text-sm text-muted">{STATUS_LABEL[c.status]} · ทำสัญญา {fmt(c.contractDate)}</p>
+            <p className="text-sm text-muted">{contractStatusText(c.status, c.collectionStatus)} · ทำสัญญา {fmt(c.contractDate)}</p>
           </div>
         </div>
         <div className="flex gap-2">

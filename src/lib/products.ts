@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { getDb } from "./mongodb";
 import { escapeRe } from "./search";
 import { requirePageUser } from "./auth";
-import type { ContractStatus } from "./contracts";
+import type { CollectionStatus, ContractStatus } from "./contracts";
 import { bangkokISO } from "./format";
 
 export const PRODUCT_PAGE_SIZE = 20;
@@ -89,8 +89,8 @@ export async function getProduct(legacyId: number) {
   const p = await db.collection<ProductDoc>("products").findOne({ legacyId, deletedAt: null });
   if (!p) return null;
   const contracts = await db
-    .collection<{ legacyId: number; contractNumber: string; status: ContractStatus; contractDate: Date | null; customer: { fullName: string | null }; plan: { total: number | null; remaining: number | null } }>("contracts")
-    .find({ productId: p._id, deletedAt: null }, { projection: { legacyId: 1, contractNumber: 1, status: 1, contractDate: 1, "customer.fullName": 1, "plan.total": 1, "plan.remaining": 1 } })
+    .collection<{ legacyId: number; contractNumber: string; status: ContractStatus; collectionStatus?: CollectionStatus; contractDate: Date | null; customer: { fullName: string | null }; plan: { total: number | null; remaining: number | null } }>("contracts")
+    .find({ productId: p._id, deletedAt: null }, { projection: { legacyId: 1, contractNumber: 1, status: 1, collectionStatus: 1, contractDate: 1, "customer.fullName": 1, "plan.total": 1, "plan.remaining": 1 } })
     .sort({ contractDate: -1 })
     .limit(50)
     .toArray();

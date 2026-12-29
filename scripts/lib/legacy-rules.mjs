@@ -54,6 +54,9 @@ export function splitDownPayment(c, rows) {
   return null;
 }
 
+/** ระบบเดิมบันทึกการรับคืนเป็นแถวชำระ 0 บาท หมายเหตุ "สถานะ: รับคืนสินค้า" */
+export const isReturned = (rows) => rows.some((p) => /สถานะ:\s*รับคืนสินค้า/.test(p.notes ?? ""));
+
 /** ยอดของสัญญาจากแถวงวด (สูตรเดียวกับ recomputeLedger ใน src/lib/ledger.ts — ไม่นับงวด 0) */
 export function ledgerOf(plan, rows, discount) {
   const inst = rows.filter((p) => p.seq !== 0), paid = inst.filter((p) => p.status === "paid"), pending = inst.filter((p) => p.status !== "paid");

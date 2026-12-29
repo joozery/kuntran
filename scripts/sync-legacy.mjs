@@ -11,7 +11,7 @@
 //  กติกาทั้งหมดอยู่ใน scripts/lib/legacy-rules.mjs
 import fs from "node:fs";
 import { MongoClient, ObjectId } from "mongodb";
-import { baseline, clean, date, diffContract, diffPayments, ledgerOf, num, round2, sane, splitDownPayment, toRows } from "./lib/legacy-rules.mjs";
+import { baseline, clean, date, diffContract, diffPayments, isReturned, ledgerOf, num, round2, sane, splitDownPayment, toRows } from "./lib/legacy-rules.mjs";
 
 const WRITE = process.argv.includes("--write"), VERBOSE = process.argv.includes("--verbose");
 const API = process.env.LEGACY_API;
@@ -155,6 +155,7 @@ for (const r of contractsSrc.filter((x) => !mineById.has(x.id)).sort((a, b) => a
   const c = contractDocs.at(-1), rows = toRows(payments.get(r.id));
   splitDownPayment(c, rows);
   c.ledger = ledgerOf(c.plan, rows);
+  if (c.status !== "active" && isReturned(rows)) c.collectionStatus = "returned";
   if (c.status === "active") c.plan.remaining = c.ledger.balanceCalc;
   for (const p of rows) insertPay.push({ _id: new ObjectId(), ...p, contractId: c._id, contractNumber: c.contractNumber });
 }
@@ -189,6 +190,7 @@ for (const r of contractsSrc) {
     const extra = splitDownPayment({ ...m, ...set, status: set.status ?? m.status, plan }, rows);
     if (rows.some((p) => p.seq === 0) && !pay.insert.length) { renumber = rows.filter((p) => was.has(p)).map((p) => ({ _id: p._id, set: { seq: p.seq, amount: p.amount, notes: p.notes } })); pay.rows = rows; if (extra) pay.insert.push(extra); }
   }
+  if ((set.status ?? m.status) !== "active" && !m.collectionStatus && isReturned(pay.rows)) set.collectionStatus = "returned";
   const touched = pay.insert.length || pay.update.length || pay.remove.length || renumber.length;
   if (!touched && !Object.keys(set).length) continue;
   const moneyChanged = touched || ["plan.total", "plan.downPayment"].some((k) => k in set);

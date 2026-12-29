@@ -7,10 +7,14 @@ import { escapeRe } from "./search";
 export type ContractStatus = "active" | "completed" | "closed";
 export const STATUSES: ContractStatus[] = ["active", "completed", "closed"];
 export const PAGE_SIZE = 20;
-export const STATUS_LABEL: Record<ContractStatus, string> = { active: "กำลังผ่อน", completed: "ผ่อนครบ", closed: "ปิดสัญญา" };
+/** completed = จบโดยยังผ่อนไม่ครบ (ส่วนใหญ่คือรับคืนสินค้า), closed = จ่ายครบแล้ว — ใช้คำเดียวกับหน้าจัดการสถานะ */
+export const STATUS_LABEL: Record<ContractStatus, string> = { active: "กำลังผ่อน", completed: "เสร็จสิ้น", closed: "เสร็จสิ้นครบ" };
+/** ชื่อสถานะที่แสดงต่อสัญญา: สัญญาที่จบเพราะรับคืน ให้บอกว่ารับคืนสินค้า */
+export const contractStatusText = (status: ContractStatus, tracking?: CollectionStatus | null) =>
+  status === "completed" && tracking === "returned" ? COLLECTION_LABEL.returned : (STATUS_LABEL[status] ?? status);
 
 export { COLLECTION_LABEL, STATUS_PANEL_LABEL, type CollectionStatus } from "./contract-labels";
-import type { CollectionStatus } from "./contract-labels";
+import { COLLECTION_LABEL, type CollectionStatus } from "./contract-labels";
 
 type Staff = { legacyId: number; name: string | null } | null;
 
@@ -46,7 +50,7 @@ export type ContractRow = {
   id: number;
   contractNumber: string;
   contractDate: string | null;
-  status: ContractStatus;
+  status: ContractStatus; collectionStatus: CollectionStatus | null;
   customerName: string;
   phone: string | null;
   productName: string;
@@ -106,6 +110,7 @@ export async function listContracts(opts: { q: string; status?: ContractStatus; 
     contractNumber: d.contractNumber,
     contractDate: d.contractDate ? d.contractDate.toISOString() : null,
     status: d.status,
+    collectionStatus: d.collectionStatus ?? null,
     customerName: d.customer?.fullName ?? "-",
     phone: d.customer?.phone ?? null,
     productName: d.product?.name ?? "-",

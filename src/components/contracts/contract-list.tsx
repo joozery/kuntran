@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Search, SearchX } from "lucid
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { ContractRowActions } from "./contract-row-actions";
-import { listContracts, STATUS_LABEL, type ContractRow, type ContractStatus } from "@/lib/contracts";
+import { contractStatusText, listContracts, STATUS_LABEL, type ContractRow, type ContractStatus } from "@/lib/contracts";
 import { FilterForm } from "@/components/ui/filter-form";
 
 const statusLabel = STATUS_LABEL;
@@ -81,7 +81,7 @@ function MobileCard({ r }: { r: ContractRow }) {
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-bold">{r.contractNumber}</span>
           {r.hasIssues && <AlertTriangle className="size-3.5 text-amber-500" aria-label="ข้อมูลต้องตรวจสอบ" />}
-          <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", statusStyle[r.status])}>{statusLabel[r.status]}</span>
+          <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", statusStyle[r.status])}>{contractStatusText(r.status, r.collectionStatus)}</span>
         </div>
 
         <p className="mt-2.5 font-semibold leading-snug">{r.customerName}</p>
@@ -214,7 +214,7 @@ export async function ContractList({ q, status, page }: { q: string; status?: Co
                       <div><span className="inline-block w-14">สาย</span>{r.line ?? "-"}</div>
                     </td>
                     <td className="px-3 py-3">
-                      <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", statusStyle[r.status])}>{statusLabel[r.status]}</span>
+                      <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", statusStyle[r.status])}>{contractStatusText(r.status, r.collectionStatus)}</span>
                     </td>
                     <td className="px-1 py-3"><ContractRowActions id={r.id} contractNumber={r.contractNumber} customerName={r.customerName} /></td>
                   </tr>

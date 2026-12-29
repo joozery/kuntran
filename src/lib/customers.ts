@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { getDb } from "./mongodb";
 import { requirePageUser } from "./auth";
 import { addressFilter, flexRe, stripTitle } from "./search";
-import type { ContractStatus } from "./contracts";
+import type { CollectionStatus, ContractStatus } from "./contracts";
 
 export const CUSTOMER_PAGE_SIZE = 20;
 export type CustomerFilter = "all" | "buyer" | "guarantor" | "none";
@@ -139,7 +139,7 @@ export async function listCustomers(opts: { q: string; filter: CustomerFilter; p
 }
 
 export type CustomerContract = {
-  id: number; contractNumber: string | null; status: ContractStatus; contractDate: Date | null; product: string | null;
+  id: number; contractNumber: string | null; status: ContractStatus; collectionStatus: CollectionStatus | null; contractDate: Date | null; product: string | null;
   total: number | null; outstanding: number | null; role: "buyer" | "guarantor"; other: string | null;
 };
 
@@ -151,13 +151,13 @@ export async function getCustomer(legacyId: number) {
   if (!c) return null;
   const docs = await db.collection("contracts")
     .find({ deletedAt: null, $or: [{ customerId: c._id }, { guarantorId: c._id }] }, {
-      projection: { legacyId: 1, contractNumber: 1, status: 1, contractDate: 1, "product.name": 1, "plan.total": 1, "ledger.balanceCalc": 1, customerId: 1, "customer.fullName": 1, "guarantor.fullName": 1 },
+      projection: { legacyId: 1, contractNumber: 1, status: 1, collectionStatus: 1, contractDate: 1, "product.name": 1, "plan.total": 1, "ledger.balanceCalc": 1, customerId: 1, "customer.fullName": 1, "guarantor.fullName": 1 },
     })
     .sort({ contractDate: -1 }).limit(200).toArray();
   const contracts: CustomerContract[] = docs.map((d) => {
     const isBuyer = String(d.customerId) === String(c._id);
     return {
-      id: d.legacyId, contractNumber: d.contractNumber ?? null, status: d.status, contractDate: d.contractDate ?? null, product: d.product?.name ?? null,
+      id: d.legacyId, contractNumber: d.contractNumber ?? null, status: d.status, collectionStatus: d.collectionStatus ?? null, contractDate: d.contractDate ?? null, product: d.product?.name ?? null,
       total: d.plan?.total ?? null, outstanding: d.status === "active" ? (d.ledger?.balanceCalc ?? null) : null,
       role: isBuyer ? "buyer" : "guarantor", other: (isBuyer ? d.guarantor?.fullName : d.customer?.fullName) ?? null,
     };

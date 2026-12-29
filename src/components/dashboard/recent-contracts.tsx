@@ -6,7 +6,7 @@ import { branchLabel } from "@/data/branches";
 import type { DashboardData } from "@/lib/dashboard";
 
 type Status = DashboardData["recent"][number]["status"];
-const label: Record<Status, string> = { active: "กำลังผ่อน", overdue: "ค้างชำระ", completed: "ผ่อนครบ", closed: "ปิดสัญญา" };
+const label: Record<Status, string> = { active: "กำลังผ่อน", overdue: "ค้างชำระ", completed: "เสร็จสิ้น", closed: "เสร็จสิ้นครบ" };
 const style: Record<Status, string> = {
   active: "bg-brand-soft text-emerald-700",
   overdue: "bg-red-50 text-red-600",

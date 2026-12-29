@@ -6,7 +6,7 @@ import { Printer, ArrowLeft, FileText, Phone, MapPin, IdCard, User, ShieldCheck,
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { getContract, STATUS_LABEL } from "@/lib/contracts";
+import { contractStatusText, getContract } from "@/lib/contracts";
 import { getParties, type Party } from "@/lib/contract-parties";
 import { StatusPanel } from "@/components/contracts/status-panel";
 import { getStaffOptions } from "@/lib/staff";
@@ -84,7 +84,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
           <Link href="/checker-customers" aria-label="กลับ" className="grid size-10 shrink-0 place-items-center rounded-full bg-white shadow-sm active:bg-canvas"><ArrowLeft className="size-5" /></Link>
           <div className="min-w-0">
             <h2 className="truncate text-lg font-bold">ตารางผ่อนชำระ</h2>
-            <p className="truncate text-xs text-muted">สัญญา {c.contractNumber} · {STATUS_LABEL[c.status]} · {fmt(c.contractDate)}</p>
+            <p className="truncate text-xs text-muted">สัญญา {c.contractNumber} · {contractStatusText(c.status, c.collectionStatus)} · {fmt(c.contractDate)}</p>
           </div>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-2">
@@ -100,7 +100,7 @@ async function Schedule({ params }: { params: PageProps<"/contracts/[id]/schedul
           <Button asChild variant="outline" size="sm"><Link href="/checker-customers"><ArrowLeft className="size-4" />กลับ</Link></Button>
           <div>
             <h2 className="text-xl font-bold">ตารางผ่อนชำระ · สัญญา {c.contractNumber}</h2>
-            <p className="text-sm text-muted">{STATUS_LABEL[c.status]} · ทำสัญญา {fmt(c.contractDate)}</p>
+            <p className="text-sm text-muted">{contractStatusText(c.status, c.collectionStatus)} · ทำสัญญา {fmt(c.contractDate)}</p>
           </div>
         </div>
         <div className="flex gap-2">
